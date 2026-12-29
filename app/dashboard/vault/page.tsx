@@ -1,494 +1,706 @@
 "use client"
 
-import React, { useState, useEffect, Suspense } from "react"
-import { useSearchParams } from "next/navigation"
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import {
-  deleteWorkspaceCertificate,
-  fetchWorkspaceCertificates,
-  issueWorkspaceCertificate,
-  loadWorkspaceContext,
-} from "../../../lib/workspace-data"
+  Eye,
+  Download,
+  FileSpreadsheet,
+  Upload,
+  Grid,
+  Sparkles,
+  CheckCircle2,
+  AlertCircle,
+  ToggleLeft,
+  ToggleRight,
+} from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
 import {
-  getRoleBadgeClass,
-  getRoleLabel,
-  hasPermission,
-} from "../../../lib/permissions"
-import type {
-  CertificateRecord,
-  WorkspaceSessionContext,
-} from "../../../lib/types"
+  CanvasElement,
+  CertificateMetadata,
+  DataRow,
+  TemplateAsset,
+} from './components/types'
+import { STARTER_TEMPLATES, getDefaultTextColorForTemplate } from './components/starterTemplates'
+import {
+  buildVerificationPayload,
+  buildVerificationUrl,
+  generateId,
+  generateQrDataUrl,
+  loadImageFile,
+  parseSpreadsheetFile,
+} from './components/CertiSwiftUtils'
+import { CertiSwiftCanvas } from './components/CertiSwiftCanvas'
+import { CertiSwiftSidebar } from './components/CertiSwiftSidebar'
+import { PreviewModal } from './components/PreviewModal'
+import { ExportModal } from './components/ExportModal'
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;")
+function createInitialElements(templateId: string): CanvasElement[] {
+  const textColor = getDefaultTextColorForTemplate(templateId)
+  return [
+    {
+      id: generateId('qr'),
+      type: 'qr',
+      label: 'QR Verify Code',
+      x: 76,
+      y: 72,
+      width: 11,
+      height: 15.5,
+      fontSize: 12,
+      fontFamily: 'courier',
+      fontWeight: 'normal',
+      fontStyle: 'normal',
+      color: '#111827',
+      align: 'center',
+      opacity: 1,
+      rotation: 0,
+    },
+    {
+      id: generateId('txt'),
+      type: 'text',
+      label: 'Award Subtitle',
+      text: 'Event / Competition Name',
+      x: 20,
+      y: 57,
+      width: 60,
+      height: 7,
+      fontSize: 20,
+      fontFamily: 'helvetica',
+      fontWeight: 'bold',
+      fontStyle: 'normal',
+      color: templateId === 'starter-obsidian-gold' ? '#f6e27a' : '#b45309',
+      align: 'center',
+      opacity: 1,
+      rotation: 0,
+    },
+    {
+      id: generateId('col-name'),
+      type: 'column',
+      label: 'Student Name',
+      columnKey: 'Name',
+      x: 18,
+      y: 42,
+      width: 64,
+      height: 10,
+      fontSize: 38,
+      fontFamily: 'times',
+      fontWeight: 'bold',
+      fontStyle: 'normal',
+      color: textColor,
+      align: 'center',
+      opacity: 1,
+      rotation: 0,
+    },
+  ]
 }
 
-function VaultContent() {
+function CertiSwiftContent() {
   const searchParams = useSearchParams()
-  const slug = searchParams.get("ws")
+  const slug = searchParams.get('ws')
 
-  const [ctx, setCtx] = useState<WorkspaceSessionContext | null>(null)
-  const [certificates, setCertificates] = useState<CertificateRecord[]>([])
-  const [selected, setSelected] = useState<CertificateRecord | null>(null)
-  const [isLive, setIsLive] = useState(false)
-  const [warning, setWarning] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [copiedLink, setCopiedLink] = useState(false)
-
-  // Issue Modal State
-  const [isIssueOpen, setIsIssueOpen] = useState(false)
-  const [issueEventTitle, setIssueEventTitle] = useState(
-    "Certificate of Achievement & Participation"
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null)
+  const [template, setTemplate] = useState<TemplateAsset | null>(STARTER_TEMPLATES[0])
+  const [elements, setElements] = useState<CanvasElement[]>(() =>
+    createInitialElements(STARTER_TEMPLATES[0].id)
   )
-  const [issueRecipient, setIssueRecipient] = useState("")
-  const [issueEmail, setIssueEmail] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
+  const [columns, setColumns] = useState<string[]>([])
+  const [rows, setRows] = useState<DataRow[]>([])
+  const [spreadsheetName, setSpreadsheetName] = useState<string | null>(null)
+
+  const [showLiveValues, setShowLiveValues] = useState(true)
+  const [showGuides, setShowGuides] = useState(true)
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [isExportOpen, setIsExportOpen] = useState(false)
+  const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const [metadata, setMetadata] = useState<CertificateMetadata>({
+    competitionName: '',
+    committeeName: '',
+    institutionName: '',
+    certificateType: 'Participation',
+    defaultPrize: '',
+    issueDate: new Date().toISOString().slice(0, 10),
+    description: '',
+    nameColumn: '',
+    emailColumn: '',
+    prizeColumn: '',
+  })
+
+  const templateInputRef = useRef<HTMLInputElement>(null)
+
+  const notify = (type: 'success' | 'error', text: string) => {
+    setToast({ type, text })
+    setTimeout(() => setToast(null), 3500)
+  }
+
+  // Load current workspace details from Supabase
   useEffect(() => {
-    let active = true
-    async function load() {
-      setLoading(true)
-      const sessionCtx = await loadWorkspaceContext(slug)
-      const result = await fetchWorkspaceCertificates(
-        sessionCtx.workspace.id,
-        sessionCtx.dataSource === "supabase"
-      )
-      if (!active) return
-      setCtx(sessionCtx)
-      setCertificates(result.certificates)
-      setSelected(result.certificates[0] ?? null)
-      setIsLive(result.live)
-      setWarning(sessionCtx.tableWarning || result.warning)
-      setLoading(false)
+    async function loadWorkspace() {
+      if (!slug) {
+        setMetadata((prev) => ({
+          ...prev,
+          committeeName: prev.committeeName || 'Elev8Ed Organizing Committee',
+        }))
+        return
+      }
+      const { data } = await supabase
+        .from('workspaces')
+        .select('id, name')
+        .eq('slug', slug)
+        .maybeSingle()
+
+      if (data) {
+        setWorkspaceId(data.id)
+        const parts = data.name.split('—').map((s: string) => s.trim())
+        setMetadata((prev) => ({
+          ...prev,
+          institutionName: prev.institutionName || (parts.length > 1 ? parts[0] : ''),
+          committeeName: prev.committeeName || (parts.length > 1 ? parts[1] : data.name),
+        }))
+      }
     }
-    load()
-    return () => {
-      active = false
-    }
+    loadWorkspace()
   }, [slug])
 
-  if (loading || !ctx) {
-    return (
-      <div className="p-8 text-sm font-mono text-zinc-500">
-        Loading credential vault...
-      </div>
+  // Keep a crisp QR preview image ready for the canvas
+  useEffect(() => {
+    let cancelled = false
+    async function updateQr() {
+      try {
+        const sampleRow = rows[0] || null
+        const url = sampleRow
+          ? buildVerificationUrl(buildVerificationPayload(sampleRow, columns, metadata, slug))
+          : `${window.location.origin}/verify/SAMPLE-CERT`
+        const dataUrl = await generateQrDataUrl(url, 220)
+        if (!cancelled) setQrPreviewUrl(dataUrl)
+      } catch {
+        // Ignore transient QR errors
+      }
+    }
+    updateQr()
+    return () => {
+      cancelled = true
+    }
+  }, [rows, columns, metadata, slug])
+
+  const selectedElement = useMemo(
+    () => elements.find((el) => el.id === selectedId) || null,
+    [elements, selectedId]
+  )
+
+  const handleUploadTemplate = async (file: File) => {
+    try {
+      const asset = await loadImageFile(file)
+      setTemplate(asset)
+      notify('success', `Loaded template: ${file.name}`)
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to load template image.')
+    }
+  }
+
+  const handleSelectStarterTemplate = (tpl: TemplateAsset) => {
+    setTemplate(tpl)
+    const nextColor = getDefaultTextColorForTemplate(tpl.id)
+    setElements((prev) =>
+      prev.map((el) =>
+        el.type === 'column'
+          ? { ...el, color: nextColor }
+          : el.type === 'text' && el.label === 'Award Subtitle'
+          ? {
+              ...el,
+              color: tpl.id === 'starter-obsidian-gold' ? '#f6e27a' : '#b45309',
+            }
+          : el
+      )
+    )
+    notify('success', `Switched to ${tpl.name} template`)
+  }
+
+  const handleUploadSpreadsheet = async (file: File) => {
+    try {
+      const parsed = await parseSpreadsheetFile(file)
+      setColumns(parsed.columns)
+      setRows(parsed.rows)
+      setSpreadsheetName(file.name)
+
+      // Auto-map common column names for verification
+      const nameCol =
+        parsed.columns.find((c) => /name|student|participant|recipient/i.test(c)) ||
+        parsed.columns[0] ||
+        ''
+      const emailCol = parsed.columns.find((c) => /email|mail/i.test(c)) || ''
+      const prizeCol =
+        parsed.columns.find((c) => /prize|rank|position|award|place/i.test(c)) || ''
+
+      setMetadata((prev) => ({
+        ...prev,
+        nameColumn: prev.nameColumn || nameCol,
+        emailColumn: prev.emailColumn || emailCol,
+        prizeColumn: prev.prizeColumn || prizeCol,
+      }))
+
+      // Auto-create draggable shapes for every detected column so user can remove unwanted ones (e.g. Sr.No.)
+      const textColor = template ? getDefaultTextColorForTemplate(template.id) : '#fafafa'
+      const newColumnShapes: CanvasElement[] = parsed.columns.map((col, idx) => {
+        const isNameCol = /name|student|participant/i.test(col)
+        return {
+          id: generateId(`col-${idx}`),
+          type: 'column',
+          label: col,
+          columnKey: col,
+          x: isNameCol ? 18 : 10 + (idx % 3) * 28,
+          y: isNameCol ? 41 : 58 + Math.floor(idx / 3) * 10,
+          width: isNameCol ? 64 : 24,
+          height: isNameCol ? 10 : 7,
+          fontSize: isNameCol ? 38 : 18,
+          fontFamily: isNameCol ? 'times' : 'helvetica',
+          fontWeight: isNameCol ? 'bold' : 'normal',
+          fontStyle: 'normal',
+          color: textColor,
+          align: 'center',
+          opacity: 1,
+          rotation: 0,
+        }
+      })
+
+      setElements((prev) => {
+        const nonColumnElements = prev.filter((el) => el.type !== 'column')
+        return [...nonColumnElements, ...newColumnShapes]
+      })
+
+      notify(
+        'success',
+        `Imported ${parsed.rows.length} rows & auto-detected ${parsed.columns.length} columns!`
+      )
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to parse spreadsheet.')
+    }
+  }
+
+  const handleAddManualColumn = (columnName: string) => {
+    if (!columns.includes(columnName)) {
+      setColumns((prev) => [...prev, columnName])
+      setRows((prev) => prev.map((r) => ({ ...r, [columnName]: r[columnName] ?? '' })))
+    }
+    const exists = elements.some((el) => el.type === 'column' && el.columnKey === columnName)
+    if (!exists) {
+      const textColor = template ? getDefaultTextColorForTemplate(template.id) : '#fafafa'
+      const newEl: CanvasElement = {
+        id: generateId('col'),
+        type: 'column',
+        label: columnName,
+        columnKey: columnName,
+        x: 34,
+        y: 55,
+        width: 32,
+        height: 8,
+        fontSize: 20,
+        fontFamily: 'helvetica',
+        fontWeight: 'normal',
+        fontStyle: 'normal',
+        color: textColor,
+        align: 'center',
+        opacity: 1,
+        rotation: 0,
+      }
+      setElements((prev) => [...prev, newEl])
+      setSelectedId(newEl.id)
+    }
+    notify('success', `Added field: ${columnName}`)
+  }
+
+  const handleToggleColumnElement = (column: string) => {
+    const existing = elements.find((el) => el.type === 'column' && el.columnKey === column)
+    if (existing) {
+      setElements((prev) => prev.filter((el) => el.id !== existing.id))
+      if (selectedId === existing.id) setSelectedId(null)
+    } else {
+      const textColor = template ? getDefaultTextColorForTemplate(template.id) : '#fafafa'
+      const isName = /name|student|participant/i.test(column)
+      const newEl: CanvasElement = {
+        id: generateId('col'),
+        type: 'column',
+        label: column,
+        columnKey: column,
+        x: isName ? 18 : 35,
+        y: isName ? 41 : 58,
+        width: isName ? 64 : 30,
+        height: isName ? 10 : 7,
+        fontSize: isName ? 38 : 18,
+        fontFamily: isName ? 'times' : 'helvetica',
+        fontWeight: isName ? 'bold' : 'normal',
+        fontStyle: 'normal',
+        color: textColor,
+        align: 'center',
+        opacity: 1,
+        rotation: 0,
+      }
+      setElements((prev) => [...prev, newEl])
+      setSelectedId(newEl.id)
+    }
+  }
+
+  const handleAddTextElement = () => {
+    const textColor = template ? getDefaultTextColorForTemplate(template.id) : '#fafafa'
+    const newEl: CanvasElement = {
+      id: generateId('txt'),
+      type: 'text',
+      label: 'Custom Text',
+      text: metadata.competitionName || 'Edit text in Style tab',
+      x: 28,
+      y: 62,
+      width: 44,
+      height: 7,
+      fontSize: 18,
+      fontFamily: 'helvetica',
+      fontWeight: 'normal',
+      fontStyle: 'normal',
+      color: textColor,
+      align: 'center',
+      opacity: 1,
+      rotation: 0,
+    }
+    setElements((prev) => [...prev, newEl])
+    setSelectedId(newEl.id)
+  }
+
+  const handleAddQrElement = () => {
+    const existingQr = elements.find((el) => el.type === 'qr')
+    if (existingQr) {
+      setSelectedId(existingQr.id)
+      notify('success', 'QR Verify Code is already on canvas — selected it for you.')
+      return
+    }
+    const newEl: CanvasElement = {
+      id: generateId('qr'),
+      type: 'qr',
+      label: 'QR Verify Code',
+      x: 76,
+      y: 72,
+      width: 11,
+      height: 15.5,
+      fontSize: 12,
+      fontFamily: 'courier',
+      fontWeight: 'normal',
+      fontStyle: 'normal',
+      color: '#111827',
+      align: 'center',
+      opacity: 1,
+      rotation: 0,
+    }
+    setElements((prev) => [...prev, newEl])
+    setSelectedId(newEl.id)
+  }
+
+  const handleAddImageElement = async (type: 'signature' | 'stamp' | 'image', file?: File) => {
+    let imageUrl: string | undefined
+    let label = type === 'signature' ? 'Signature' : type === 'stamp' ? 'Official Stamp' : 'Image'
+
+    if (file) {
+      try {
+        const asset = await loadImageFile(file)
+        imageUrl = asset.dataUrl
+        label = file.name.replace(/\.[^.]+$/, '')
+      } catch (err) {
+        notify('error', err instanceof Error ? err.message : 'Failed to load image.')
+        return
+      }
+    }
+
+    const positionMap = {
+      signature: { x: 14, y: 71, width: 18, height: 11 },
+      stamp: { x: 43, y: 69, width: 14, height: 17 },
+      image: { x: 10, y: 8, width: 12, height: 12 },
+    }
+
+    const newEl: CanvasElement = {
+      id: generateId(type),
+      type,
+      label,
+      imageUrl,
+      ...positionMap[type],
+      fontSize: 12,
+      fontFamily: 'helvetica',
+      fontWeight: 'normal',
+      fontStyle: 'normal',
+      color: '#ffffff',
+      align: 'center',
+      opacity: type === 'stamp' ? 0.9 : 1,
+      rotation: 0,
+    }
+    setElements((prev) => [...prev, newEl])
+    setSelectedId(newEl.id)
+    if (file) notify('success', `Imported ${type}: ${file.name}`)
+  }
+
+  const handleUploadImageForElement = async (elementId: string, file: File) => {
+    try {
+      const asset = await loadImageFile(file)
+      setElements((prev) =>
+        prev.map((el) =>
+          el.id === elementId
+            ? { ...el, imageUrl: asset.dataUrl, label: file.name.replace(/\.[^.]+$/, '') }
+            : el
+        )
+      )
+      notify('success', `Updated image: ${file.name}`)
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to load image.')
+    }
+  }
+
+  const handleUpdateElement = (id: string, patch: Partial<CanvasElement>) => {
+    setElements((prev) => prev.map((el) => (el.id === id ? { ...el, ...patch } : el)))
+  }
+
+  const handleDeleteElement = (id: string) => {
+    setElements((prev) => prev.filter((el) => el.id !== id))
+    if (selectedId === id) setSelectedId(null)
+  }
+
+  const handleClearSpreadsheet = () => {
+    setColumns([])
+    setRows([])
+    setSpreadsheetName(null)
+    setElements((prev) => prev.filter((el) => el.type !== 'column'))
+    notify('success', 'Spreadsheet data cleared')
+  }
+
+  const handleToggleRow = (rowId: string) => {
+    setRows((prev) =>
+      prev.map((r) => (r.__rowId === rowId ? { ...r, __selected: !r.__selected } : r))
     )
   }
 
-  const canIssue = hasPermission(ctx.currentRole, "certificate:issue")
-  const canDelete = hasPermission(ctx.currentRole, "certificate:delete")
-
-  const copyVerifyLink = () => {
-    if (!selected) return
-    const url = `${window.location.origin}/dashboard/vault?ws=${encodeURIComponent(
-      ctx.workspace.slug
-    )}&hash=${encodeURIComponent(selected.verificationHash)}`
-    navigator.clipboard.writeText(url)
-    setCopiedLink(true)
-    setTimeout(() => setCopiedLink(false), 2000)
+  const handleSelectAllRows = (selected: boolean) => {
+    setRows((prev) => prev.map((r) => ({ ...r, __selected: selected })))
   }
 
-  const handleIssue = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (
-      !canIssue ||
-      !issueRecipient.trim() ||
-      !issueEmail.trim() ||
-      !issueEventTitle.trim()
-    ) {
-      return
-    }
-    setIsSubmitting(true)
-    setActionError(null)
-
-    const { certificate, error } = await issueWorkspaceCertificate(
-      {
-        workspaceId: ctx.workspace.id,
-        eventTitle: issueEventTitle.trim(),
-        recipientName: issueRecipient.trim(),
-        recipientEmail: issueEmail.trim(),
-      },
-      isLive
-    )
-
-    if (error || !certificate) {
-      setActionError(error || "Could not issue certificate.")
-      setIsSubmitting(false)
-      return
-    }
-
-    setCertificates((prev) => [certificate, ...prev])
-    setSelected(certificate)
-    setIssueRecipient("")
-    setIssueEmail("")
-    setIsSubmitting(false)
-    setIsIssueOpen(false)
-  }
-
-  const handleDelete = async (cert: CertificateRecord) => {
-    if (!canDelete) return
-    setActionError(null)
-    const snapshot = certificates
-    const updated = certificates.filter((c) => c.id !== cert.id)
-    setCertificates(updated)
-    if (selected?.id === cert.id) {
-      setSelected(updated[0] ?? null)
-    }
-
-    const { error } = await deleteWorkspaceCertificate(cert.id, isLive)
-    if (error) {
-      setActionError(`Could not revoke certificate: ${error}`)
-      setCertificates(snapshot)
-      setSelected(cert)
-    }
-  }
-
-  const handleDownloadPdf = () => {
-    if (!selected) return
-    window.print()
-  }
-
-  const handleDownloadSvg = () => {
-    if (!selected) return
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720">
-  <rect width="1120" height="720" fill="#09090b" />
-  <rect x="32" y="32" width="1056" height="656" rx="16" fill="#09090b" stroke="#27272a" stroke-width="3" />
-  <path d="M56 80 V56 H80 M1064 80 V56 H1040 M56 640 V664 H80 M1064 640 V664 H1040" fill="none" stroke="#71717a" stroke-width="3" />
-  <text x="560" y="135" text-anchor="middle" fill="#71717a" font-family="monospace" font-size="14" letter-spacing="4">OFFICIAL CREDENTIAL OF ACHIEVEMENT</text>
-  <text x="560" y="195" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="800" font-size="34">${escapeXml(
-    selected.eventTitle.toUpperCase()
-  )}</text>
-  <text x="560" y="250" text-anchor="middle" fill="#a1a1aa" font-family="monospace" font-size="16">${escapeXml(
-    ctx.workspace.name
-  )}</text>
-  <text x="560" y="325" text-anchor="middle" fill="#71717a" font-family="monospace" font-size="15">This document is proudly presented to</text>
-  <text x="560" y="395" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="700" font-size="48">${escapeXml(
-    selected.recipientName
-  )}</text>
-  <line x1="340" y1="420" x2="780" y2="420" stroke="#3f3f46" stroke-width="2" />
-  <text x="560" y="480" text-anchor="middle" fill="#a1a1aa" font-family="sans-serif" font-size="16">In recognition of active participation, exemplary performance, and contributions</text>
-  <text x="560" y="508" text-anchor="middle" fill="#a1a1aa" font-family="sans-serif" font-size="16">during the ${escapeXml(
-    ctx.activeTenureLabel
-  )} operational cycle.</text>
-  <line x1="96" y1="595" x2="296" y2="595" stroke="#52525b" stroke-width="2" />
-  <text x="96" y="622" fill="#71717a" font-family="monospace" font-size="13">AUTHORIZED SIGNATORY</text>
-  <text x="1024" y="595" text-anchor="end" fill="#a1a1aa" font-family="monospace" font-weight="700" font-size="13">ISSUED: ${escapeXml(
-    selected.issuedAt
-  )}</text>
-  <text x="1024" y="622" text-anchor="end" fill="#71717a" font-family="monospace" font-size="13">ID: ${escapeXml(
-    selected.verificationHash
-  )}</text>
-</svg>`
-    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `${selected.verificationHash}.svg`
-    link.click()
-    URL.revokeObjectURL(url)
-  }
+  const selectedCount = rows.filter((r) => r.__selected).length
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-12">
-      {/* Top Header */}
-      <div className="print:hidden flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-zinc-800/80 pb-6 gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono font-bold uppercase tracking-widest text-zinc-400 bg-zinc-900 border border-zinc-800 px-2.5 py-0.5 rounded">
-              CertiSwift Vault
+    <div className="max-w-[1600px] mx-auto space-y-5 pb-10">
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-mono shadow-2xl animate-in fade-in-0 slide-in-from-bottom-4 duration-200 ${
+            toast.type === 'success'
+              ? 'border-emerald-500/50 bg-emerald-950/95 text-emerald-200'
+              : 'border-red-500/50 bg-red-950/95 text-red-200'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          ) : (
+            <AlertCircle className="h-4 w-4 text-red-400" />
+          )}
+          <span>{toast.text}</span>
+        </div>
+      )}
+
+      {/* Top Studio Header */}
+      <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between border-b border-zinc-800/80 pb-4 gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-mono font-black uppercase tracking-widest text-zinc-950">
+              <Sparkles className="h-3 w-3" /> CertiSwift
             </span>
-            <span
-              className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded ${getRoleBadgeClass(
-                ctx.currentRole
-              )}`}
-            >
-              {getRoleLabel(ctx.currentRole)}
-            </span>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-500">
-              {isLive ? "Live DB" : "Preview"}
+            <span className="text-[11px] font-mono text-zinc-500">
+              Mass Certificate Studio · QR Authenticity Engine
             </span>
           </div>
-          <h1 className="text-3xl font-black tracking-tight text-white mt-2">
-            {ctx.workspace.name}
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            {metadata.committeeName || 'CertiSwift Studio'}
           </h1>
         </div>
 
+        {/* Action Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
-          {selected && (
-            <>
-              <button
-                onClick={copyVerifyLink}
-                className="rounded-lg bg-zinc-900 border border-zinc-700 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
-              >
-                {copiedLink ? "Link Copied ✓" : "Copy Verify URL"}
-              </button>
-              <button
-                onClick={handleDownloadSvg}
-                className="rounded-lg bg-zinc-900 border border-zinc-700 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
-              >
-                Download SVG
-              </button>
-              <button
-                onClick={handleDownloadPdf}
-                className="rounded-lg bg-zinc-900 border border-zinc-700 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
-              >
-                Print / Save PDF
-              </button>
-            </>
-          )}
-          {canIssue && (
-            <button
-              onClick={() => setIsIssueOpen(true)}
-              className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 transition-colors shadow cursor-pointer"
-            >
-              + Issue Certificate
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => templateInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-mono text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Template</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowGuides((g) => !g)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-mono transition-colors cursor-pointer ${
+              showGuides
+                ? 'border-sky-500/50 bg-sky-500/10 text-sky-300'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+            }`}
+            title="Toggle center alignment guides"
+          >
+            <Grid className="h-3.5 w-3.5" />
+            <span>Guides</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowLiveValues((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-mono transition-colors cursor-pointer ${
+              showLiveValues
+                ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+            }`}
+            title="Toggle between sample row values and column placeholders"
+          >
+            {showLiveValues ? (
+              <ToggleRight className="h-4 w-4" />
+            ) : (
+              <ToggleLeft className="h-4 w-4" />
+            )}
+            <span>Sample Data</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPreviewOpen(true)}
+            disabled={!template}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Preview</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsExportOpen(true)}
+            disabled={!template}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 transition-colors shadow-lg cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>
+              Export{rows.length > 0 ? ` (${selectedCount})` : ''}
+            </span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace Grid: Interactive Canvas + Sidebar */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Interactive Canvas Workplace (8 cols) */}
+        <div className="xl:col-span-8 space-y-4">
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/30 p-4 sm:p-6">
+            <CertiSwiftCanvas
+              template={template}
+              elements={elements}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onUpdateElement={handleUpdateElement}
+              onDeleteElement={handleDeleteElement}
+              sampleRow={rows[0] || null}
+              qrPreviewUrl={qrPreviewUrl}
+              showLiveValues={showLiveValues}
+              showGuides={showGuides}
+              onUploadTemplateClick={() => templateInputRef.current?.click()}
+            />
+          </div>
+
+          {/* Quick Status Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+              <div className="text-[10px] font-mono uppercase text-zinc-500">Template</div>
+              <div className="text-xs font-bold text-white truncate mt-0.5">
+                {template?.name || 'None'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+              <div className="text-[10px] font-mono uppercase text-zinc-500">Excel / CSV</div>
+              <div className="text-xs font-bold text-emerald-300 truncate mt-0.5 flex items-center gap-1">
+                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                <span>{rows.length > 0 ? `${rows.length} Students` : 'Not imported'}</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+              <div className="text-[10px] font-mono uppercase text-zinc-500">Detected Columns</div>
+              <div className="text-xs font-bold text-sky-300 mt-0.5">
+                {columns.length} fields
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+              <div className="text-[10px] font-mono uppercase text-zinc-500">QR Security</div>
+              <div className="text-xs font-bold text-indigo-300 mt-0.5">
+                {elements.some((e) => e.type === 'qr') ? 'Active on canvas' : 'Not added'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Studio Sidebar (4 cols) */}
+        <div className="xl:col-span-4 xl:sticky xl:top-0">
+          <CertiSwiftSidebar
+            template={template}
+            onUploadTemplate={handleUploadTemplate}
+            onSelectStarterTemplate={handleSelectStarterTemplate}
+            columns={columns}
+            rows={rows}
+            spreadsheetName={spreadsheetName}
+            onUploadSpreadsheet={handleUploadSpreadsheet}
+            onAddManualColumn={handleAddManualColumn}
+            onClearSpreadsheet={handleClearSpreadsheet}
+            elements={elements}
+            selectedElement={selectedElement}
+            onSelectElement={setSelectedId}
+            onToggleColumnElement={handleToggleColumnElement}
+            onAddTextElement={handleAddTextElement}
+            onAddQrElement={handleAddQrElement}
+            onAddImageElement={handleAddImageElement}
+            onUploadImageForElement={handleUploadImageForElement}
+            onUpdateElement={handleUpdateElement}
+            onDeleteElement={handleDeleteElement}
+            metadata={metadata}
+            onUpdateMetadata={(patch) => setMetadata((prev) => ({ ...prev, ...patch }))}
+            templateInputRef={templateInputRef}
+          />
         </div>
       </div>
 
-      {warning && (
-        <div className="print:hidden rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-xs font-mono text-zinc-400">
-          {warning}
-        </div>
-      )}
+      {/* Final Certificate Preview Modal */}
+      <PreviewModal
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        template={template}
+        elements={elements}
+        columns={columns}
+        rows={rows}
+        metadata={metadata}
+        workspaceSlug={slug}
+      />
 
-      {actionError && (
-        <div className="print:hidden rounded-xl border border-red-900/50 bg-red-950/30 px-4 py-3 text-xs font-mono text-red-400">
-          {actionError}
-        </div>
-      )}
-
-      {/* Main Grid: Issued Records List + Live Certificate Canvas Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="print:hidden lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-400">
-              Issued Credentials ({certificates.length})
-            </h2>
-            {!canIssue && (
-              <span className="text-[10px] font-mono text-zinc-500">
-                Super Core issues
-              </span>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            {certificates.map((cert) => (
-              <div
-                key={cert.id}
-                onClick={() => setSelected(cert)}
-                className={`rounded-xl border p-4 space-y-2 cursor-pointer transition-all ${
-                  selected?.id === cert.id
-                    ? "border-white bg-zinc-900/80 shadow-md"
-                    : "border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono text-zinc-500">
-                    {cert.issuedAt}
-                  </span>
-                  {canDelete && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleDelete(cert)
-                      }}
-                      title="Revoke certificate"
-                      className="text-[10px] text-zinc-600 hover:text-red-400 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-
-                <h3 className="text-sm font-bold text-zinc-100">
-                  {cert.eventTitle}
-                </h3>
-                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                  <span>{cert.recipientName}</span>
-                  <span className="text-zinc-500">{cert.verificationHash}</span>
-                </div>
-              </div>
-            ))}
-
-            {certificates.length === 0 && (
-              <div className="rounded-xl border border-dashed border-zinc-800 p-6 text-center text-xs font-mono text-zinc-500">
-                No certificates issued yet.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-7 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6 sm:p-8 flex flex-col justify-between space-y-6 relative overflow-hidden">
-          {selected ? (
-            <>
-              <div
-                id="cert-print-area"
-                className="rounded-xl border-2 border-zinc-800 bg-zinc-950 p-8 sm:p-10 space-y-6 relative shadow-2xl"
-              >
-                <div className="absolute top-3 left-3 w-4 h-4 border-t-2 border-l-2 border-zinc-600" />
-                <div className="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-zinc-600" />
-                <div className="absolute bottom-3 left-3 w-4 h-4 border-b-2 border-l-2 border-zinc-600" />
-                <div className="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-zinc-600" />
-
-                <div className="text-center space-y-2">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
-                    Official Credential of Achievement
-                  </span>
-                  <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
-                    {selected.eventTitle}
-                  </h2>
-                  <p className="text-xs font-mono text-zinc-400">
-                    {ctx.workspace.name}
-                  </p>
-                </div>
-
-                <div className="text-center space-y-1 pt-4">
-                  <p className="text-xs text-zinc-400 font-mono">
-                    This document is proudly presented to
-                  </p>
-                  <h3 className="text-2xl font-bold text-white tracking-wide border-b border-zinc-800 pb-2 inline-block px-8">
-                    {selected.recipientName}
-                  </h3>
-                </div>
-
-                <p className="text-center text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  In recognition of active participation, exemplary performance,
-                  and outstanding contributions during the{" "}
-                  {ctx.activeTenureLabel} operational cycle.
-                </p>
-
-                <div className="flex items-end justify-between pt-8 border-t border-zinc-800/80 text-[10px] font-mono text-zinc-500">
-                  <div className="space-y-1">
-                    <div className="h-0.5 w-24 bg-zinc-700" />
-                    <span>Authorized Signatory</span>
-                  </div>
-
-                  <div className="text-right space-y-0.5">
-                    <div className="text-zinc-400 font-bold">
-                      ISSUED: {selected.issuedAt}
-                    </div>
-                    <div className="text-zinc-500">
-                      ID: {selected.verificationHash}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="print:hidden flex items-center justify-between text-xs font-mono text-zinc-500 border-t border-zinc-800/60 pt-4">
-                <span>CertiSwift Vault</span>
-                <span className="text-zinc-300">Export: PDF Print / SVG</span>
-              </div>
-            </>
-          ) : (
-            <div className="flex items-center justify-center min-h-[320px] text-xs font-mono text-zinc-500">
-              Select or issue a certificate to preview it here.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Issue Certificate Modal */}
-      {isIssueOpen && (
-        <div className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-200 font-mono">
-                Issue New Credential
-              </h3>
-              <button
-                onClick={() => setIsIssueOpen(false)}
-                className="text-zinc-400 hover:text-white text-sm cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleIssue} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono uppercase text-zinc-400">
-                  Event / Certificate Title
-                </label>
-                <input
-                  type="text"
-                  value={issueEventTitle}
-                  onChange={(e) => setIssueEventTitle(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Recipient Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Aarav Patel"
-                    value={issueRecipient}
-                    onChange={(e) => setIssueRecipient(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Recipient Email
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="student@campus.edu"
-                    value={issueEmail}
-                    onChange={(e) => setIssueEmail(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsIssueOpen(false)}
-                  className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
-                >
-                  {isSubmitting ? "Issuing..." : "Issue Credential"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Interactive Batch Export Modal (Checkboxes + ZIP of PDFs) */}
+      <ExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        template={template}
+        elements={elements}
+        columns={columns}
+        rows={rows}
+        onToggleRow={handleToggleRow}
+        onSelectAllRows={handleSelectAllRows}
+        metadata={metadata}
+        workspaceId={workspaceId}
+        workspaceSlug={slug}
+      />
     </div>
   )
 }
 
-export default function VaultPage() {
+export default function CertiSwiftPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-sm font-mono text-zinc-500">
-          Loading credential vault...
-        </div>
+        <div className="p-8 text-sm font-mono text-zinc-500">Loading CertiSwift Studio...</div>
       }
     >
-      <VaultContent />
+      <CertiSwiftContent />
     </Suspense>
   )
 }

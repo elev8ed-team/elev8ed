@@ -35,7 +35,7 @@ function IconRailContent() {
     },
     {
       id: "vault",
-      label: "Certificates",
+      label: "CertiSwift",
       icon: "▣",
       href: `/dashboard/vault${queryStr}`,
       isActive: pathname.startsWith("/dashboard/vault"),
