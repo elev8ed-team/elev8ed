@@ -1,15 +1,16 @@
 // ==============================================================================
 // ELEV8ED WORKSPACE DATA ACCESS LAYER
-// Reads/writes real Supabase tables when authenticated and schema exists,
-// with graceful fallback to sample preview data so the app never breaks.
+// Strictly aligned with database_schema.txt (Supabase / PostgreSQL)
+// Uses graceful preview fallback when unauthenticated or tables are unavailable.
 // ==============================================================================
 
 import { supabase } from "./supabase"
 import type {
-  ApplicantStage,
+  CandidateRecord,
+  CandidateStage,
   CertificateRecord,
   Department,
-  RecruitmentApplicant,
+  MemberStatus,
   TaskPriority,
   TaskStatus,
   WorkspaceMember,
@@ -44,53 +45,39 @@ export const DEFAULT_TASKS: WorkspaceTask[] = [
     title: "Finalize auditorium bookings & sound engineer for annual fest",
     status: "in_progress",
     priority: "urgent",
-    assignee: "Arjun K.",
-    dueDate: "Sep 24",
+    deadline: "2026-09-24T12:00:00Z",
   },
   {
     id: "t-2",
     department: "PR & Sponsorships",
     title: "Review sponsorship deck & tier deliverables with Dean of Affairs",
-    status: "review",
-    priority: "urgent",
-    assignee: "Priya M.",
-    dueDate: "Sep 26",
+    status: "in_progress",
+    priority: "high",
+    deadline: "2026-09-26T12:00:00Z",
   },
   {
     id: "t-3",
     department: "Technical & Web",
     title: "Deploy CertiSwift automated badge generator for workshop",
-    status: "in_progress",
+    status: "todo",
     priority: "medium",
-    assignee: "Dev S.",
-    dueDate: "Sep 28",
+    deadline: "2026-09-28T12:00:00Z",
   },
   {
     id: "t-4",
     department: "Creative & Design",
     title: "Draft social media campaign teaser video & carousel graphics",
-    status: "backlog",
+    status: "todo",
     priority: "medium",
-    assignee: "Sneha R.",
-    dueDate: "Oct 02",
+    deadline: "2026-10-02T12:00:00Z",
   },
   {
     id: "t-5",
-    department: "Logistics & Ops",
-    title: "Procure stage badges, wristbands, and registration scanner units",
-    status: "backlog",
-    priority: "low",
-    assignee: "Rohan T.",
-    dueDate: "Oct 05",
-  },
-  {
-    id: "t-6",
     department: "Finance & Treasury",
     title: "Submit quarterly budget expense sheet & receipts to treasurer",
     status: "done",
     priority: "medium",
-    assignee: "Ananya V.",
-    dueDate: "Sep 18",
+    deadline: "2026-09-18T12:00:00Z",
   },
 ]
 
@@ -98,15 +85,13 @@ export const DEFAULT_MEMBERS: WorkspaceMember[] = [
   {
     id: "m-1",
     fullName: "Nevedhya Nair",
-    email: "president@organization.edu",
     role: "super_core",
-    departmentName: "Leadership & Strategy",
+    departmentName: "Super Core",
     status: "active",
   },
   {
     id: "m-2",
     fullName: "Aditya Sharma",
-    email: "tech.head@organization.edu",
     role: "department_head",
     departmentName: "Technical & Web",
     status: "active",
@@ -114,7 +99,6 @@ export const DEFAULT_MEMBERS: WorkspaceMember[] = [
   {
     id: "m-3",
     fullName: "Simran Kaur",
-    email: "creative.head@organization.edu",
     role: "department_head",
     departmentName: "Creative & Design",
     status: "active",
@@ -122,46 +106,44 @@ export const DEFAULT_MEMBERS: WorkspaceMember[] = [
   {
     id: "m-4",
     fullName: "Kabir Mehta",
-    email: "pr.head@organization.edu",
-    role: "department_head",
+    role: "subhead",
     departmentName: "PR & Sponsorships",
     status: "active",
   },
   {
     id: "m-5",
     fullName: "Tanvi Joshi",
-    email: "logistics.core@organization.edu",
-    role: "member",
+    role: "executive",
     departmentName: "Logistics & Ops",
     status: "active",
   },
 ]
 
-export const DEFAULT_APPLICANTS: RecruitmentApplicant[] = [
+export const DEFAULT_CANDIDATES: CandidateRecord[] = [
   {
-    id: "a-1",
-    name: "Aarav Patel",
+    id: "c-1",
+    fullName: "Aarav Patel",
     email: "aarav.p@campus.edu",
-    departmentApplied: "Technical & Web",
-    stage: "interview",
+    departmentName: "Technical & Web",
+    stage: "interview_scheduled",
+    resumeUrl: "github.com/aaravp",
     appliedDate: "Sep 19",
-    portfolioUrl: "github.com/aaravp",
   },
   {
-    id: "a-2",
-    name: "Meera Rao",
+    id: "c-2",
+    fullName: "Meera Rao",
     email: "meera.r@campus.edu",
-    departmentApplied: "Creative & Design",
+    departmentName: "Creative & Design",
     stage: "applied",
+    resumeUrl: "behance.net/meera",
     appliedDate: "Sep 18",
-    portfolioUrl: "behance.net/meera",
   },
   {
-    id: "a-3",
-    name: "Dhruv Singhania",
+    id: "c-3",
+    fullName: "Dhruv Singhania",
     email: "dhruv.s@campus.edu",
-    departmentApplied: "PR & Sponsorships",
-    stage: "accepted",
+    departmentName: "PR & Sponsorships",
+    stage: "selected",
     appliedDate: "Sep 16",
   },
 ]
@@ -169,37 +151,34 @@ export const DEFAULT_APPLICANTS: RecruitmentApplicant[] = [
 export const DEFAULT_CERTIFICATES: CertificateRecord[] = [
   {
     id: "cert-1",
-    title: "CertiSwift Workshop Completion Credential",
-    issuer: "Technical & Web",
     recipientName: "Devendra Sharma",
     recipientEmail: "devendra@campus.edu",
-    certificateCode: "E8-CERT-WS26-001",
-    status: "active",
+    eventTitle: "CertiSwift Workshop Completion Credential",
+    verificationHash: "E8-CERT-WS26-001",
+    pdfStorageUrl: "",
     issuedAt: "Sep 18, 2026",
   },
   {
     id: "cert-2",
-    title: "Annual Hackathon Finalist Honor",
-    issuer: "Executive Council",
     recipientName: "Aarav Patel",
     recipientEmail: "aarav.p@campus.edu",
-    certificateCode: "E8-CERT-HK26-014",
-    status: "active",
+    eventTitle: "Annual Hackathon Finalist Honor",
+    verificationHash: "E8-CERT-HK26-014",
+    pdfStorageUrl: "",
     issuedAt: "Aug 29, 2026",
   },
   {
     id: "cert-3",
-    title: "Tenure Merit Certificate (2025-2026 Cycle)",
-    issuer: "Executive Council",
     recipientName: "Simran Kaur",
-    recipientEmail: "creative.head@organization.edu",
-    certificateCode: "E8-CERT-TN26-004",
-    status: "active",
+    recipientEmail: "simran@campus.edu",
+    eventTitle: "Tenure Merit Certificate (2025-2026 Cycle)",
+    verificationHash: "E8-CERT-TN26-004",
+    pdfStorageUrl: "",
     issuedAt: "May 12, 2026",
   },
 ]
 
-function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+function isMissingTableOrPolicyError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false
   const code = error.code || ""
   const msg = (error.message || "").toLowerCase()
@@ -239,7 +218,7 @@ function isValidUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 }
 
-export function generateCertificateCode(): string {
+export function generateVerificationHash(): string {
   const random = Math.random().toString(36).slice(2, 6).toUpperCase()
   const timePart = Date.now().toString(36).slice(-4).toUpperCase()
   return `E8-CERT-${timePart}-${random}`
@@ -283,8 +262,10 @@ export async function loadWorkspaceContext(
     return {
       workspace: fallbackWorkspace,
       departments: DEFAULT_DEPARTMENTS,
+      activeTenureId: null,
       activeTenureLabel: fallbackTenure,
       currentUserId,
+      currentMemberId: null,
       currentUserName,
       currentUserEmail,
       currentRole: "super_core",
@@ -306,8 +287,10 @@ export async function loadWorkspaceContext(
       return {
         workspace: fallbackWorkspace,
         departments: DEFAULT_DEPARTMENTS,
+        activeTenureId: null,
         activeTenureLabel: fallbackTenure,
         currentUserId,
+        currentMemberId: null,
         currentUserName,
         currentUserEmail,
         currentRole: "super_core",
@@ -328,45 +311,31 @@ export async function loadWorkspaceContext(
         .order("created_at", { ascending: true }),
       supabase
         .from("tenures")
-        .select("year_label")
+        .select("id, year_label")
         .eq("workspace_id", wsData.id)
         .eq("is_active", true)
         .limit(1)
         .maybeSingle(),
       supabase
         .from("members")
-        .select("role, full_name, department_id")
+        .select("id, role, full_name, department_id")
         .eq("workspace_id", wsData.id)
         .eq("user_id", currentUserId)
         .eq("status", "active")
         .maybeSingle(),
     ])
 
-    // Fallback query without department_id if older DB table doesn't have it yet
+    let memberId: string | null = null
     let memberRole: WorkspaceRole =
-      wsData.owner_id === currentUserId ? "super_core" : "member"
+      wsData.owner_id === currentUserId ? "super_core" : "executive"
     let memberDeptId: string | null = null
 
     if (!memberRes.error && memberRes.data) {
+      memberId = memberRes.data.id as string
       memberRole = (memberRes.data.role as WorkspaceRole) || memberRole
       memberDeptId = (memberRes.data.department_id as string | null) ?? null
       if (memberRes.data.full_name) {
         currentUserName = memberRes.data.full_name as string
-      }
-    } else if (memberRes.error?.message?.toLowerCase().includes("department_id")) {
-      const legacyMember = await supabase
-        .from("members")
-        .select("role, full_name")
-        .eq("workspace_id", wsData.id)
-        .eq("user_id", currentUserId)
-        .eq("status", "active")
-        .maybeSingle()
-
-      if (legacyMember.data) {
-        memberRole = (legacyMember.data.role as WorkspaceRole) || memberRole
-        if (legacyMember.data.full_name) {
-          currentUserName = legacyMember.data.full_name as string
-        }
       }
     }
 
@@ -391,8 +360,11 @@ export async function loadWorkspaceContext(
         ownerId: wsData.owner_id as string | null,
       },
       departments,
-      activeTenureLabel: (tenureRes.data?.year_label as string) || fallbackTenure,
+      activeTenureId: (tenureRes.data?.id as string | undefined) ?? null,
+      activeTenureLabel:
+        (tenureRes.data?.year_label as string | undefined) || fallbackTenure,
       currentUserId,
+      currentMemberId: memberId,
       currentUserName,
       currentUserEmail,
       currentRole: memberRole,
@@ -405,8 +377,10 @@ export async function loadWorkspaceContext(
     return {
       workspace: fallbackWorkspace,
       departments: DEFAULT_DEPARTMENTS,
+      activeTenureId: null,
       activeTenureLabel: fallbackTenure,
       currentUserId,
+      currentMemberId: null,
       currentUserName,
       currentUserEmail,
       currentRole: "super_core",
@@ -419,7 +393,7 @@ export async function loadWorkspaceContext(
 }
 
 // ==============================================================================
-// TASKS CRUD
+// TASKS READ (Dashboard feed & pulse — full Kanban editing lives in tasks/page.tsx)
 // ==============================================================================
 
 export async function fetchWorkspaceTasks(
@@ -434,19 +408,14 @@ export async function fetchWorkspaceTasks(
   const { data, error } = await supabase
     .from("tasks")
     .select(
-      "id, workspace_id, department_id, department_name, title, description, status, priority, assignee_id, assignee_name, due_date, created_by, created_at"
+      "id, workspace_id, tenure_id, department_id, title, description, status, priority, assigned_to, created_by, deadline, created_at"
     )
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableError(error)) {
-      return {
-        tasks: DEFAULT_TASKS,
-        live: false,
-        warning:
-          "Tasks table not found in Supabase yet. Run supabase/schema.sql in your SQL Editor to persist tasks.",
-      }
+    if (isMissingTableOrPolicyError(error)) {
+      return { tasks: DEFAULT_TASKS, live: false, warning: null }
     }
     return {
       tasks: DEFAULT_TASKS,
@@ -455,135 +424,30 @@ export async function fetchWorkspaceTasks(
     }
   }
 
-  const mapped: WorkspaceTask[] = (data || []).map((row) => {
-    const deptName =
-      (row.department_name as string) ||
-      departments.find((d) => d.id === row.department_id)?.name ||
-      "General"
-    return {
+  return {
+    tasks: (data || []).map((row) => ({
       id: row.id as string,
       workspaceId: row.workspace_id as string,
+      tenureId: (row.tenure_id as string | null) ?? null,
       departmentId: (row.department_id as string | null) ?? null,
-      department: deptName,
+      department:
+        departments.find((d) => d.id === row.department_id)?.name || "General",
       title: row.title as string,
       description: (row.description as string | undefined) ?? undefined,
-      status: row.status as TaskStatus,
-      priority: row.priority as TaskPriority,
-      assigneeId: (row.assignee_id as string | null) ?? null,
-      assignee: (row.assignee_name as string) || "Core Team",
-      dueDate: (row.due_date as string) || "Soon",
+      status: (row.status as TaskStatus) || "todo",
+      priority: (row.priority as TaskPriority) || "medium",
+      assignedTo: (row.assigned_to as string | null) ?? null,
       createdBy: (row.created_by as string | null) ?? null,
+      deadline: (row.deadline as string | null) ?? null,
       createdAt: row.created_at as string,
-    }
-  })
-
-  return { tasks: mapped, live: true, warning: null }
-}
-
-export async function createWorkspaceTask(
-  input: {
-    workspaceId: string
-    departmentId: string | null
-    department: string
-    title: string
-    priority: TaskPriority
-    assignee: string
-    dueDate: string
-    createdBy: string | null
-  },
-  isLive: boolean
-): Promise<{ task: WorkspaceTask | null; error: string | null }> {
-  if (!isLive || !isValidUuid(input.workspaceId)) {
-    return {
-      task: {
-        id: `t-${Date.now()}`,
-        departmentId: input.departmentId,
-        department: input.department,
-        title: input.title,
-        status: "backlog",
-        priority: input.priority,
-        assignee: input.assignee || "Core Team",
-        dueDate: input.dueDate || "Soon",
-        createdBy: input.createdBy,
-      },
-      error: null,
-    }
+    })),
+    live: true,
+    warning: null,
   }
-
-  const { data, error } = await supabase
-    .from("tasks")
-    .insert([
-      {
-        workspace_id: input.workspaceId,
-        department_id: input.departmentId && isValidUuid(input.departmentId) ? input.departmentId : null,
-        department_name: input.department,
-        title: input.title,
-        status: "backlog",
-        priority: input.priority,
-        assignee_name: input.assignee || "Core Team",
-        due_date: input.dueDate || "Soon",
-        created_by: input.createdBy,
-      },
-    ])
-    .select(
-      "id, workspace_id, department_id, department_name, title, status, priority, assignee_id, assignee_name, due_date, created_by, created_at"
-    )
-    .single()
-
-  if (error || !data) {
-    return { task: null, error: error?.message || "Failed to save task." }
-  }
-
-  return {
-    task: {
-      id: data.id as string,
-      workspaceId: data.workspace_id as string,
-      departmentId: (data.department_id as string | null) ?? null,
-      department: (data.department_name as string) || input.department,
-      title: data.title as string,
-      status: data.status as TaskStatus,
-      priority: data.priority as TaskPriority,
-      assigneeId: (data.assignee_id as string | null) ?? null,
-      assignee: (data.assignee_name as string) || "Core Team",
-      dueDate: (data.due_date as string) || "Soon",
-      createdBy: (data.created_by as string | null) ?? null,
-      createdAt: data.created_at as string,
-    },
-    error: null,
-  }
-}
-
-export async function updateWorkspaceTaskStatus(
-  taskId: string,
-  status: TaskStatus,
-  isLive: boolean
-): Promise<{ error: string | null }> {
-  if (!isLive || !isValidUuid(taskId)) {
-    return { error: null }
-  }
-
-  const { error } = await supabase
-    .from("tasks")
-    .update({ status })
-    .eq("id", taskId)
-
-  return { error: error?.message ?? null }
-}
-
-export async function deleteWorkspaceTask(
-  taskId: string,
-  isLive: boolean
-): Promise<{ error: string | null }> {
-  if (!isLive || !isValidUuid(taskId)) {
-    return { error: null }
-  }
-
-  const { error } = await supabase.from("tasks").delete().eq("id", taskId)
-  return { error: error?.message ?? null }
 }
 
 // ==============================================================================
-// MEMBERS & RECRUITMENT CRUD
+// MEMBERS & INVITATIONS
 // ==============================================================================
 
 export async function fetchWorkspaceMembers(
@@ -597,45 +461,9 @@ export async function fetchWorkspaceMembers(
 
   const { data, error } = await supabase
     .from("members")
-    .select("id, user_id, workspace_id, department_id, full_name, email, role, status, created_at")
+    .select("id, user_id, workspace_id, tenure_id, department_id, full_name, role, status, joined_at")
     .eq("workspace_id", workspaceId)
-    .order("created_at", { ascending: true })
-
-  // Graceful fallback for existing friend's members table without email/department_id
-  if (
-    error &&
-    (error.message?.toLowerCase().includes("email") ||
-      error.message?.toLowerCase().includes("department_id"))
-  ) {
-    const legacy = await supabase
-      .from("members")
-      .select("id, user_id, workspace_id, full_name, role, status")
-      .eq("workspace_id", workspaceId)
-
-    if (legacy.error) {
-      return {
-        members: DEFAULT_MEMBERS,
-        live: false,
-        warning: `Could not load members: ${legacy.error.message}`,
-      }
-    }
-
-    return {
-      members: (legacy.data || []).map((m) => ({
-        id: m.id as string,
-        userId: (m.user_id as string | null) ?? null,
-        workspaceId: m.workspace_id as string,
-        fullName: (m.full_name as string) || "Member",
-        email: "—",
-        departmentName: "Core Team",
-        role: (m.role as WorkspaceRole) || "member",
-        status: (m.status as "active" | "invited" | "inactive") || "active",
-      })),
-      live: true,
-      warning:
-        "Run supabase/schema.sql to add department_id & email columns to members for full department scoping.",
-    }
-  }
+    .order("joined_at", { ascending: true })
 
   if (error) {
     return {
@@ -650,77 +478,67 @@ export async function fetchWorkspaceMembers(
       id: m.id as string,
       userId: (m.user_id as string | null) ?? null,
       workspaceId: m.workspace_id as string,
+      tenureId: (m.tenure_id as string | null) ?? null,
       departmentId: (m.department_id as string | null) ?? null,
-      departmentName:
-        departments.find((d) => d.id === m.department_id)?.name || "General",
+      departmentName: m.department_id
+        ? departments.find((d) => d.id === m.department_id)?.name || "General"
+        : "Super Core",
       fullName: (m.full_name as string) || "Member",
-      email: (m.email as string) || "—",
-      role: (m.role as WorkspaceRole) || "member",
-      status: (m.status as "active" | "invited" | "inactive") || "active",
-      createdAt: m.created_at as string,
+      role: (m.role as WorkspaceRole) || "executive",
+      status: (m.status as MemberStatus) || "active",
+      joinedAt: m.joined_at as string,
     })),
     live: true,
     warning: null,
   }
 }
 
-export async function inviteWorkspaceMember(
+export async function createWorkspaceInvitation(
   input: {
     workspaceId: string
-    email: string
-    fullName: string
+    tenureId: string | null
     departmentId: string | null
-    departmentName: string
+    candidateId?: string | null
+    email: string
     role: WorkspaceRole
+    invitedByMemberId: string | null
   },
   isLive: boolean
-): Promise<{ member: WorkspaceMember | null; error: string | null }> {
+): Promise<{ token: string | null; error: string | null }> {
   if (!isLive || !isValidUuid(input.workspaceId)) {
-    return {
-      member: {
-        id: `m-${Date.now()}`,
-        fullName: input.fullName,
-        email: input.email,
-        departmentId: input.departmentId,
-        departmentName: input.departmentName,
-        role: input.role,
-        status: "invited",
-      },
-      error: null,
-    }
-  }
-
-  const payload = {
-    workspace_id: input.workspaceId,
-    full_name: input.fullName,
-    email: input.email,
-    department_id: input.departmentId && isValidUuid(input.departmentId) ? input.departmentId : null,
-    role: input.role,
-    status: "invited",
+    return { token: `demo-${Date.now().toString(36)}`, error: null }
   }
 
   const { data, error } = await supabase
-    .from("members")
-    .insert([payload])
-    .select("id, full_name, email, department_id, role, status")
+    .from("workspace_invitations")
+    .insert([
+      {
+        workspace_id: input.workspaceId,
+        tenure_id: input.tenureId && isValidUuid(input.tenureId) ? input.tenureId : null,
+        department_id:
+          input.departmentId && isValidUuid(input.departmentId)
+            ? input.departmentId
+            : null,
+        candidate_id:
+          input.candidateId && isValidUuid(input.candidateId)
+            ? input.candidateId
+            : null,
+        email: input.email,
+        role: input.role,
+        invited_by:
+          input.invitedByMemberId && isValidUuid(input.invitedByMemberId)
+            ? input.invitedByMemberId
+            : null,
+      },
+    ])
+    .select("token")
     .single()
 
   if (error || !data) {
-    return { member: null, error: error?.message || "Failed to add member." }
+    return { token: null, error: error?.message || "Failed to create invitation." }
   }
 
-  return {
-    member: {
-      id: data.id as string,
-      fullName: data.full_name as string,
-      email: (data.email as string) || input.email,
-      departmentId: (data.department_id as string | null) ?? null,
-      departmentName: input.departmentName,
-      role: data.role as WorkspaceRole,
-      status: data.status as "active" | "invited" | "inactive",
-    },
-    error: null,
-  }
+  return { token: data.token as string, error: null }
 }
 
 export async function updateWorkspaceMemberRole(
@@ -749,80 +567,85 @@ export async function removeWorkspaceMember(
   return { error: error?.message ?? null }
 }
 
-export async function fetchWorkspaceApplicants(
+// ==============================================================================
+// CANDIDATES (Recruitment Pipeline — matches database_schema.txt `candidates`)
+// ==============================================================================
+
+export async function fetchWorkspaceCandidates(
   workspaceId: string,
   departments: Department[],
   isLive: boolean
-): Promise<{ applicants: RecruitmentApplicant[]; live: boolean; warning: string | null }> {
+): Promise<{ candidates: CandidateRecord[]; live: boolean; warning: string | null }> {
   if (!isLive || !isValidUuid(workspaceId)) {
-    return { applicants: DEFAULT_APPLICANTS, live: false, warning: null }
+    return { candidates: DEFAULT_CANDIDATES, live: false, warning: null }
   }
 
   const { data, error } = await supabase
-    .from("recruitment_applicants")
+    .from("candidates")
     .select(
-      "id, workspace_id, department_id, department_name, full_name, email, portfolio_url, stage, notes, applied_at"
+      "id, workspace_id, tenure_id, full_name, email, phone, preferred_dept_id, stage, resume_url, created_at"
     )
     .eq("workspace_id", workspaceId)
-    .order("applied_at", { ascending: false })
+    .order("created_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableError(error)) {
+    if (isMissingTableOrPolicyError(error)) {
       return {
-        applicants: DEFAULT_APPLICANTS,
+        candidates: DEFAULT_CANDIDATES,
         live: false,
         warning:
-          "Recruitment table not found in Supabase yet. Run supabase/schema.sql to persist applicants.",
+          "Candidates table not accessible yet. Run supabase/schema.sql RLS policies in Supabase SQL Editor.",
       }
     }
     return {
-      applicants: DEFAULT_APPLICANTS,
+      candidates: DEFAULT_CANDIDATES,
       live: false,
-      warning: `Could not load applicants: ${error.message}`,
+      warning: `Could not load candidates: ${error.message}`,
     }
   }
 
   return {
-    applicants: (data || []).map((row) => ({
+    candidates: (data || []).map((row) => ({
       id: row.id as string,
       workspaceId: row.workspace_id as string,
-      departmentId: (row.department_id as string | null) ?? null,
-      departmentApplied:
-        (row.department_name as string) ||
-        departments.find((d) => d.id === row.department_id)?.name ||
-        "General",
-      name: row.full_name as string,
+      tenureId: (row.tenure_id as string | null) ?? null,
+      preferredDeptId: (row.preferred_dept_id as string | null) ?? null,
+      departmentName:
+        departments.find((d) => d.id === row.preferred_dept_id)?.name || "General",
+      fullName: row.full_name as string,
       email: row.email as string,
-      portfolioUrl: (row.portfolio_url as string | undefined) ?? undefined,
-      stage: row.stage as ApplicantStage,
-      notes: (row.notes as string | undefined) ?? undefined,
-      appliedDate: formatMonthDay(row.applied_at as string),
+      phone: (row.phone as string | undefined) ?? undefined,
+      resumeUrl: (row.resume_url as string | undefined) ?? undefined,
+      stage: (row.stage as CandidateStage) || "applied",
+      createdAt: row.created_at as string,
+      appliedDate: formatMonthDay(row.created_at as string),
     })),
     live: true,
     warning: null,
   }
 }
 
-export async function createWorkspaceApplicant(
+export async function createWorkspaceCandidate(
   input: {
     workspaceId: string
-    departmentId: string | null
-    departmentApplied: string
-    name: string
+    tenureId: string | null
+    preferredDeptId: string | null
+    departmentName: string
+    fullName: string
     email: string
-    portfolioUrl?: string
+    resumeUrl?: string
   },
   isLive: boolean
-): Promise<{ applicant: RecruitmentApplicant | null; error: string | null }> {
+): Promise<{ candidate: CandidateRecord | null; error: string | null }> {
   if (!isLive || !isValidUuid(input.workspaceId)) {
     return {
-      applicant: {
-        id: `a-${Date.now()}`,
-        departmentId: input.departmentId,
-        departmentApplied: input.departmentApplied,
-        name: input.name,
+      candidate: {
+        id: `c-${Date.now()}`,
+        preferredDeptId: input.preferredDeptId,
+        departmentName: input.departmentName,
+        fullName: input.fullName,
         email: input.email,
-        portfolioUrl: input.portfolioUrl,
+        resumeUrl: input.resumeUrl,
         stage: "applied",
         appliedDate: formatMonthDay(new Date().toISOString()),
       },
@@ -831,62 +654,67 @@ export async function createWorkspaceApplicant(
   }
 
   const { data, error } = await supabase
-    .from("recruitment_applicants")
+    .from("candidates")
     .insert([
       {
         workspace_id: input.workspaceId,
-        department_id: input.departmentId && isValidUuid(input.departmentId) ? input.departmentId : null,
-        department_name: input.departmentApplied,
-        full_name: input.name,
+        tenure_id: input.tenureId && isValidUuid(input.tenureId) ? input.tenureId : null,
+        preferred_dept_id:
+          input.preferredDeptId && isValidUuid(input.preferredDeptId)
+            ? input.preferredDeptId
+            : null,
+        full_name: input.fullName,
         email: input.email,
-        portfolio_url: input.portfolioUrl || null,
+        resume_url: input.resumeUrl || null,
         stage: "applied",
       },
     ])
     .select(
-      "id, workspace_id, department_id, department_name, full_name, email, portfolio_url, stage, applied_at"
+      "id, workspace_id, tenure_id, full_name, email, preferred_dept_id, stage, resume_url, created_at"
     )
     .single()
 
   if (error || !data) {
-    return { applicant: null, error: error?.message || "Failed to add applicant." }
+    return { candidate: null, error: error?.message || "Failed to add candidate." }
   }
 
   return {
-    applicant: {
+    candidate: {
       id: data.id as string,
       workspaceId: data.workspace_id as string,
-      departmentId: (data.department_id as string | null) ?? null,
-      departmentApplied: (data.department_name as string) || input.departmentApplied,
-      name: data.full_name as string,
+      tenureId: (data.tenure_id as string | null) ?? null,
+      preferredDeptId: (data.preferred_dept_id as string | null) ?? null,
+      departmentName: input.departmentName,
+      fullName: data.full_name as string,
       email: data.email as string,
-      portfolioUrl: (data.portfolio_url as string | undefined) ?? undefined,
-      stage: data.stage as ApplicantStage,
-      appliedDate: formatMonthDay(data.applied_at as string),
+      resumeUrl: (data.resume_url as string | undefined) ?? undefined,
+      stage: (data.stage as CandidateStage) || "applied",
+      createdAt: data.created_at as string,
+      appliedDate: formatMonthDay(data.created_at as string),
     },
     error: null,
   }
 }
 
-export async function updateWorkspaceApplicantStage(
-  applicantId: string,
-  stage: ApplicantStage,
+export async function updateWorkspaceCandidateStage(
+  candidateId: string,
+  stage: CandidateStage,
   isLive: boolean
 ): Promise<{ error: string | null }> {
-  if (!isLive || !isValidUuid(applicantId)) {
+  if (!isLive || !isValidUuid(candidateId)) {
     return { error: null }
   }
 
   const { error } = await supabase
-    .from("recruitment_applicants")
+    .from("candidates")
     .update({ stage })
-    .eq("id", applicantId)
+    .eq("id", candidateId)
 
   return { error: error?.message ?? null }
 }
 
 // ==============================================================================
-// CERTIFICATES CRUD (CertiSwift Vault)
+// CERTIFICATES (CertiSwift Vault — matches database_schema.txt `certificates`)
 // ==============================================================================
 
 export async function fetchWorkspaceCertificates(
@@ -900,18 +728,18 @@ export async function fetchWorkspaceCertificates(
   const { data, error } = await supabase
     .from("certificates")
     .select(
-      "id, workspace_id, title, issuer, recipient_name, recipient_email, certificate_code, status, issued_at"
+      "id, workspace_id, template_id, recipient_name, recipient_email, event_title, verification_hash, pdf_storage_url, issued_at"
     )
     .eq("workspace_id", workspaceId)
     .order("issued_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableError(error)) {
+    if (isMissingTableOrPolicyError(error)) {
       return {
         certificates: DEFAULT_CERTIFICATES,
         live: false,
         warning:
-          "Certificates table not found in Supabase yet. Run supabase/schema.sql to persist credentials.",
+          "Certificates table not accessible yet. Run supabase/schema.sql RLS policies in Supabase SQL Editor.",
       }
     }
     return {
@@ -925,12 +753,12 @@ export async function fetchWorkspaceCertificates(
     certificates: (data || []).map((row) => ({
       id: row.id as string,
       workspaceId: row.workspace_id as string,
-      title: row.title as string,
-      issuer: row.issuer as string,
+      templateId: (row.template_id as string | null) ?? null,
       recipientName: row.recipient_name as string,
-      recipientEmail: (row.recipient_email as string | undefined) ?? undefined,
-      certificateCode: row.certificate_code as string,
-      status: (row.status as "active" | "revoked") || "active",
+      recipientEmail: row.recipient_email as string,
+      eventTitle: row.event_title as string,
+      verificationHash: row.verification_hash as string,
+      pdfStorageUrl: (row.pdf_storage_url as string) || "",
       issuedAt: formatDateShort(row.issued_at as string),
     })),
     live: true,
@@ -941,26 +769,23 @@ export async function fetchWorkspaceCertificates(
 export async function issueWorkspaceCertificate(
   input: {
     workspaceId: string
-    title: string
-    issuer: string
+    eventTitle: string
     recipientName: string
-    recipientEmail?: string
-    issuedBy: string | null
+    recipientEmail: string
   },
   isLive: boolean
 ): Promise<{ certificate: CertificateRecord | null; error: string | null }> {
-  const code = generateCertificateCode()
+  const hash = generateVerificationHash()
 
   if (!isLive || !isValidUuid(input.workspaceId)) {
     return {
       certificate: {
         id: `cert-${Date.now()}`,
-        title: input.title,
-        issuer: input.issuer,
         recipientName: input.recipientName,
         recipientEmail: input.recipientEmail,
-        certificateCode: code,
-        status: "active",
+        eventTitle: input.eventTitle,
+        verificationHash: hash,
+        pdfStorageUrl: "",
         issuedAt: formatDateShort(new Date().toISOString()),
       },
       error: null,
@@ -972,17 +797,15 @@ export async function issueWorkspaceCertificate(
     .insert([
       {
         workspace_id: input.workspaceId,
-        title: input.title,
-        issuer: input.issuer,
         recipient_name: input.recipientName,
-        recipient_email: input.recipientEmail || null,
-        certificate_code: code,
-        status: "active",
-        issued_by: input.issuedBy,
+        recipient_email: input.recipientEmail,
+        event_title: input.eventTitle,
+        verification_hash: hash,
+        pdf_storage_url: `print://${hash}`,
       },
     ])
     .select(
-      "id, workspace_id, title, issuer, recipient_name, recipient_email, certificate_code, status, issued_at"
+      "id, workspace_id, template_id, recipient_name, recipient_email, event_title, verification_hash, pdf_storage_url, issued_at"
     )
     .single()
 
@@ -994,12 +817,12 @@ export async function issueWorkspaceCertificate(
     certificate: {
       id: data.id as string,
       workspaceId: data.workspace_id as string,
-      title: data.title as string,
-      issuer: data.issuer as string,
+      templateId: (data.template_id as string | null) ?? null,
       recipientName: data.recipient_name as string,
-      recipientEmail: (data.recipient_email as string | undefined) ?? undefined,
-      certificateCode: data.certificate_code as string,
-      status: (data.status as "active" | "revoked") || "active",
+      recipientEmail: data.recipient_email as string,
+      eventTitle: data.event_title as string,
+      verificationHash: data.verification_hash as string,
+      pdfStorageUrl: (data.pdf_storage_url as string) || "",
       issuedAt: formatDateShort(data.issued_at as string),
     },
     error: null,

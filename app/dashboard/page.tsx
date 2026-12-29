@@ -55,8 +55,13 @@ function FigmaDashboardContent() {
   const wsQuery = slug ? `?ws=${encodeURIComponent(slug)}` : ""
   const canInvite = hasPermission(ctx.currentRole, "member:invite")
 
-  // Compute real Priority Action Feed from loaded tasks
-  const priorityOrder = { urgent: 0, medium: 1, low: 2 }
+  // Compute real Priority Action Feed from loaded tasks (matches DB task_status/task_priority)
+  const priorityOrder: Record<WorkspaceTask["priority"], number> = {
+    urgent: 0,
+    high: 1,
+    medium: 2,
+    low: 3,
+  }
   const activeFeed = [...tasks]
     .filter((t) => t.status !== "done")
     .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority])
@@ -65,20 +70,22 @@ function FigmaDashboardContent() {
   // Compute real Operational Pulse metrics
   const totalTasks = tasks.length
   const doneTasks = tasks.filter((t) => t.status === "done").length
-  const inProgressTasks = tasks.filter(
-    (t) => t.status === "in_progress" || t.status === "review"
-  ).length
+  const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length
   const completionPct =
     totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0
 
-  // Map dynamic curve endpoint from completion rate
   const endY = Math.max(12, Math.min(78, 80 - Math.round(completionPct * 0.68)))
-  const wavePath = `M 0 82 Q 55 ${Math.max(28, 72 - inProgressTasks * 6)}, 110 58 T 210 ${Math.max(22, 54 - Math.round(completionPct * 0.25))} T 300 ${endY}`
+  const wavePath = `M 0 82 Q 55 ${Math.max(
+    28,
+    72 - inProgressTasks * 6
+  )}, 110 58 T 210 ${Math.max(
+    22,
+    54 - Math.round(completionPct * 0.25)
+  )} T 300 ${endY}`
 
   const statusLabel: Record<WorkspaceTask["status"], string> = {
-    backlog: "Queue",
+    todo: "To Do",
     in_progress: "Active",
-    review: "Review",
     done: "Done",
   }
 
@@ -148,15 +155,15 @@ function FigmaDashboardContent() {
               activeFeed.map((item) => (
                 <Link
                   key={item.id}
-                  href={`/dashboard/tasks${wsQuery}${
-                    wsQuery ? "&" : "?"
-                  }dept=${encodeURIComponent(item.department)}`}
+                  href={`/dashboard/tasks${wsQuery}`}
                   className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800/60 hover:border-zinc-700 transition-colors"
                 >
                   <div className="flex items-center space-x-3 pr-4 min-w-0">
                     <div
                       className={`h-2 w-2 rounded-full shrink-0 ${
-                        item.priority === "urgent" ? "bg-white" : "bg-zinc-500"
+                        item.priority === "urgent" || item.priority === "high"
+                          ? "bg-white"
+                          : "bg-zinc-500"
                       }`}
                     />
                     <span className="text-sm font-medium text-zinc-200 truncate">
@@ -201,7 +208,6 @@ function FigmaDashboardContent() {
             </span>
           </div>
 
-          {/* Glowing Wave Chart */}
           <div className="my-8 relative h-36 w-full flex items-end justify-center">
             <svg
               className="w-full h-full overflow-visible"
@@ -263,14 +269,11 @@ function FigmaDashboardContent() {
                 t.departmentId === dept.id ||
                 t.department.toLowerCase() === dept.name.toLowerCase()
             ).length
-            const deptQuery = `${wsQuery}${wsQuery ? "&" : "?"}dept=${encodeURIComponent(
-              dept.name
-            )}`
 
             return (
               <Link
                 key={dept.id || idx}
-                href={`/dashboard/tasks${deptQuery}`}
+                href={`/dashboard/tasks${wsQuery}`}
                 style={{
                   backgroundColor: theme.bg,
                   borderLeftColor: theme.side,

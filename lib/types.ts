@@ -1,15 +1,24 @@
 // ==============================================================================
 // ELEV8ED DOMAIN & DATA TYPES
-// Aligned with active workspace model: workspaces -> tenures -> departments -> members
+// Aligned 1:1 with database_schema.txt (Supabase / PostgreSQL enums & tables)
 // ==============================================================================
 
-export type WorkspaceRole = "super_core" | "department_head" | "member"
+export type WorkspaceRole =
+  | "super_core"
+  | "department_head"
+  | "subhead"
+  | "executive"
 
-export type MemberStatus = "active" | "invited" | "inactive"
-export type TaskStatus = "backlog" | "in_progress" | "review" | "done"
-export type TaskPriority = "urgent" | "medium" | "low"
-export type ApplicantStage = "applied" | "interview" | "accepted" | "rejected"
-export type CertificateStatus = "active" | "revoked"
+export type MemberStatus = "invited" | "active" | "left"
+export type TaskStatus = "todo" | "in_progress" | "done"
+export type TaskPriority = "low" | "medium" | "high" | "urgent"
+export type CandidateStage =
+  | "applied"
+  | "written_round"
+  | "interview_scheduled"
+  | "evaluation"
+  | "selected"
+  | "rejected"
 
 export interface Workspace {
   id: string
@@ -17,13 +26,6 @@ export interface Workspace {
   slug: string
   ownerId?: string | null
   createdAt?: string
-}
-
-export interface Tenure {
-  id: string
-  workspaceId: string
-  yearLabel: string
-  isActive: boolean
 }
 
 export interface Department {
@@ -40,58 +42,61 @@ export interface WorkspaceMember {
   departmentId?: string | null
   departmentName: string
   fullName: string
-  email: string
   role: WorkspaceRole
   status: MemberStatus
-  createdAt?: string
+  joinedAt?: string
 }
 
 export interface WorkspaceTask {
   id: string
   workspaceId?: string
+  tenureId?: string | null
   departmentId?: string | null
   department: string
   title: string
   description?: string
   status: TaskStatus
   priority: TaskPriority
-  assigneeId?: string | null
-  assignee: string
-  dueDate?: string
+  assignedTo?: string | null
   createdBy?: string | null
+  deadline?: string | null
   createdAt?: string
 }
 
-export interface RecruitmentApplicant {
+export interface CandidateRecord {
   id: string
   workspaceId?: string
-  departmentId?: string | null
-  departmentApplied: string
-  name: string
+  tenureId?: string | null
+  preferredDeptId?: string | null
+  departmentName: string
+  fullName: string
   email: string
-  portfolioUrl?: string
-  stage: ApplicantStage
-  notes?: string
+  phone?: string
+  resumeUrl?: string
+  stage: CandidateStage
+  createdAt?: string
   appliedDate: string
 }
 
 export interface CertificateRecord {
   id: string
   workspaceId?: string
-  title: string
-  issuer: string
+  templateId?: string | null
   recipientName: string
-  recipientEmail?: string
-  certificateCode: string
-  status: CertificateStatus
+  recipientEmail: string
+  eventTitle: string
+  verificationHash: string
+  pdfStorageUrl: string
   issuedAt: string
 }
 
 export interface WorkspaceSessionContext {
   workspace: Workspace
   departments: Department[]
+  activeTenureId: string | null
   activeTenureLabel: string
   currentUserId: string | null
+  currentMemberId: string | null
   currentUserName: string
   currentUserEmail: string | null
   currentRole: WorkspaceRole

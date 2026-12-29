@@ -3,28 +3,52 @@
 import React, { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import {
-  createWorkspaceApplicant,
-  fetchWorkspaceApplicants,
+  createWorkspaceCandidate,
+  createWorkspaceInvitation,
+  fetchWorkspaceCandidates,
   fetchWorkspaceMembers,
-  inviteWorkspaceMember,
   loadWorkspaceContext,
   removeWorkspaceMember,
-  updateWorkspaceApplicantStage,
+  updateWorkspaceCandidateStage,
   updateWorkspaceMemberRole,
 } from "../../../lib/workspace-data"
 import {
-  canManageApplicant,
+  canManageCandidate,
   getRoleBadgeClass,
   getRoleLabel,
   hasPermission,
 } from "../../../lib/permissions"
 import type {
-  ApplicantStage,
-  RecruitmentApplicant,
+  CandidateRecord,
+  CandidateStage,
   WorkspaceMember,
   WorkspaceRole,
   WorkspaceSessionContext,
 } from "../../../lib/types"
+
+const PIPELINE_COLUMNS: {
+  label: string
+  stages: CandidateStage[]
+  nextStage?: CandidateStage
+  nextLabel?: string
+}[] = [
+  {
+    label: "Applied",
+    stages: ["applied", "written_round"],
+    nextStage: "interview_scheduled",
+    nextLabel: "Schedule Interview →",
+  },
+  {
+    label: "Interview & Review",
+    stages: ["interview_scheduled", "evaluation"],
+    nextStage: "selected",
+    nextLabel: "Select & Invite ✓",
+  },
+  {
+    label: "Selected",
+    stages: ["selected"],
+  },
+]
 
 function RecruitmentContent() {
   const searchParams = useSearchParams()
@@ -32,42 +56,42 @@ function RecruitmentContent() {
 
   const [ctx, setCtx] = useState<WorkspaceSessionContext | null>(null)
   const [members, setMembers] = useState<WorkspaceMember[]>([])
-  const [applicants, setApplicants] = useState<RecruitmentApplicant[]>([])
+  const [candidates, setCandidates] = useState<CandidateRecord[]>([])
   const [isMembersLive, setIsMembersLive] = useState(false)
-  const [isApplicantsLive, setIsApplicantsLive] = useState(false)
+  const [isCandidatesLive, setIsCandidatesLive] = useState(false)
   const [warning, setWarning] = useState<string | null>(null)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   const [activeTab, setActiveTab] = useState<"members" | "pipeline">("members")
   const [copiedInvite, setCopiedInvite] = useState(false)
 
-  // Add Member Modal
+  // Invite Modal (creates real row in workspace_invitations)
   const [isInviteOpen, setIsInviteOpen] = useState(false)
-  const [inviteName, setInviteName] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteDept, setInviteDept] = useState("")
-  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("member")
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("executive")
 
-  // Add Applicant Modal
-  const [isApplicantOpen, setIsApplicantOpen] = useState(false)
-  const [appName, setAppName] = useState("")
-  const [appEmail, setAppEmail] = useState("")
-  const [appDept, setAppDept] = useState("")
-  const [appPortfolio, setAppPortfolio] = useState("")
+  // Add Candidate Modal
+  const [isCandidateOpen, setIsCandidateOpen] = useState(false)
+  const [candName, setCandName] = useState("")
+  const [candEmail, setCandEmail] = useState("")
+  const [candDept, setCandDept] = useState("")
+  const [candResume, setCandResume] = useState("")
 
   useEffect(() => {
     let active = true
     async function load() {
       setLoading(true)
       const sessionCtx = await loadWorkspaceContext(slug)
-      const [membersRes, applicantsRes] = await Promise.all([
+      const [membersRes, candidatesRes] = await Promise.all([
         fetchWorkspaceMembers(
           sessionCtx.workspace.id,
           sessionCtx.departments,
           sessionCtx.dataSource === "supabase"
         ),
-        fetchWorkspaceApplicants(
+        fetchWorkspaceCandidates(
           sessionCtx.workspace.id,
           sessionCtx.departments,
           sessionCtx.dataSource === "supabase"
@@ -76,18 +100,18 @@ function RecruitmentContent() {
       if (!active) return
       setCtx(sessionCtx)
       setMembers(membersRes.members)
-      setApplicants(applicantsRes.applicants)
+      setCandidates(candidatesRes.candidates)
       setIsMembersLive(membersRes.live)
-      setIsApplicantsLive(applicantsRes.live)
+      setIsCandidatesLive(candidatesRes.live)
       setWarning(
-        sessionCtx.tableWarning || membersRes.warning || applicantsRes.warning
+        sessionCtx.tableWarning || membersRes.warning || candidatesRes.warning
       )
       const defaultDept =
         sessionCtx.currentDepartmentName ||
         sessionCtx.departments[0]?.name ||
         "General"
       setInviteDept(defaultDept)
-      setAppDept(defaultDept)
+      setCandDept(defaultDept)
       setLoading(false)
     }
     load()
@@ -107,52 +131,63 @@ function RecruitmentContent() {
   const canInvite = hasPermission(ctx.currentRole, "member:invite")
   const canChangeRole = hasPermission(ctx.currentRole, "member:change_role")
   const canRemoveMember = hasPermission(ctx.currentRole, "member:remove")
-  const canAddApplicant =
-    hasPermission(ctx.currentRole, "applicant:manage_all") ||
-    hasPermission(ctx.currentRole, "applicant:manage_department")
+  const canAddCandidate =
+    hasPermission(ctx.currentRole, "candidate:manage_all") ||
+    hasPermission(ctx.currentRole, "candidate:manage_department")
 
   const selectableDepartments =
-    ctx.currentRole === "department_head" && ctx.currentDepartmentName
+    (ctx.currentRole === "department_head" ||
+      ctx.currentRole === "subhead") &&
+    ctx.currentDepartmentName
       ? [ctx.currentDepartmentName]
       : ctx.departments.map((d) => d.name)
 
   const copyInviteLink = () => {
-    const inviteUrl = `${window.location.origin}/signup?token=E8-${
-      ctx.workspace.slug || "ORG"
-    }-2026`
+    const inviteUrl = `${window.location.origin}/signup?ws=${encodeURIComponent(
+      ctx.workspace.slug
+    )}`
     navigator.clipboard.writeText(inviteUrl)
     setCopiedInvite(true)
     setTimeout(() => setCopiedInvite(false), 2000)
   }
 
-  const handleSendInvite = async (e: React.FormEvent) => {
+  const handleCreateInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!inviteEmail.trim() || !canInvite) return
     setActionError(null)
+    setStatusMessage(null)
 
     const matchedDept = ctx.departments.find((d) => d.name === inviteDept)
     const effectiveRole: WorkspaceRole =
-      ctx.currentRole === "department_head" ? "member" : inviteRole
+      ctx.currentRole === "department_head" &&
+      (inviteRole === "super_core" || inviteRole === "department_head")
+        ? "executive"
+        : inviteRole
 
-    const { member, error } = await inviteWorkspaceMember(
+    const { token, error } = await createWorkspaceInvitation(
       {
         workspaceId: ctx.workspace.id,
-        fullName: inviteName.trim() || inviteEmail.split("@")[0],
-        email: inviteEmail.trim(),
+        tenureId: ctx.activeTenureId,
         departmentId: matchedDept?.id ?? null,
-        departmentName: inviteDept || "General",
+        email: inviteEmail.trim(),
         role: effectiveRole,
+        invitedByMemberId: ctx.currentMemberId,
       },
       isMembersLive
     )
 
-    if (error || !member) {
-      setActionError(error || "Could not add member.")
+    if (error || !token) {
+      setActionError(error || "Could not create invitation.")
       return
     }
 
-    setMembers((prev) => [...prev, member])
-    setInviteName("")
+    const inviteUrl = `${window.location.origin}/signup?token=${encodeURIComponent(
+      token
+    )}`
+    navigator.clipboard?.writeText(inviteUrl).catch(() => {})
+    setStatusMessage(
+      `Invitation created for ${inviteEmail.trim()}. Link copied to clipboard.`
+    )
     setInviteEmail("")
     setIsInviteOpen(false)
   }
@@ -192,89 +227,87 @@ function RecruitmentContent() {
     }
   }
 
-  const handleAddApplicant = async (e: React.FormEvent) => {
+  const handleAddCandidate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!appName.trim() || !appEmail.trim() || !canAddApplicant) return
+    if (!candName.trim() || !candEmail.trim() || !canAddCandidate) return
     setActionError(null)
 
-    const matchedDept = ctx.departments.find((d) => d.name === appDept)
-    const { applicant, error } = await createWorkspaceApplicant(
+    const matchedDept = ctx.departments.find((d) => d.name === candDept)
+    const { candidate, error } = await createWorkspaceCandidate(
       {
         workspaceId: ctx.workspace.id,
-        departmentId: matchedDept?.id ?? null,
-        departmentApplied: appDept || "General",
-        name: appName.trim(),
-        email: appEmail.trim(),
-        portfolioUrl: appPortfolio.trim() || undefined,
+        tenureId: ctx.activeTenureId,
+        preferredDeptId: matchedDept?.id ?? null,
+        departmentName: candDept || "General",
+        fullName: candName.trim(),
+        email: candEmail.trim(),
+        resumeUrl: candResume.trim() || undefined,
       },
-      isApplicantsLive
+      isCandidatesLive
     )
 
-    if (error || !applicant) {
-      setActionError(error || "Could not add applicant.")
+    if (error || !candidate) {
+      setActionError(error || "Could not add candidate.")
       return
     }
 
-    setApplicants((prev) => [applicant, ...prev])
-    setAppName("")
-    setAppEmail("")
-    setAppPortfolio("")
-    setIsApplicantOpen(false)
+    setCandidates((prev) => [candidate, ...prev])
+    setCandName("")
+    setCandEmail("")
+    setCandResume("")
+    setIsCandidateOpen(false)
   }
 
-  const advanceApplicant = async (
-    app: RecruitmentApplicant,
-    newStage: ApplicantStage
+  const advanceCandidate = async (
+    cand: CandidateRecord,
+    newStage: CandidateStage
   ) => {
     setActionError(null)
-    const prevStage = app.stage
-    setApplicants((prev) =>
+    setStatusMessage(null)
+    const prevStage = cand.stage
+    setCandidates((prev) =>
       prev.map((item) =>
-        item.id === app.id ? { ...item, stage: newStage } : item
+        item.id === cand.id ? { ...item, stage: newStage } : item
       )
     )
-    const { error } = await updateWorkspaceApplicantStage(
-      app.id,
+    const { error } = await updateWorkspaceCandidateStage(
+      cand.id,
       newStage,
-      isApplicantsLive
+      isCandidatesLive
     )
     if (error) {
-      setActionError(`Failed to update applicant: ${error}`)
-      setApplicants((prev) =>
+      setActionError(`Failed to update candidate: ${error}`)
+      setCandidates((prev) =>
         prev.map((item) =>
-          item.id === app.id ? { ...item, stage: prevStage } : item
+          item.id === cand.id ? { ...item, stage: prevStage } : item
         )
       )
       return
     }
 
-    // Automatically add accepted applicant as an invited member if not already present
-    if (
-      newStage === "accepted" &&
-      !members.some((m) => m.email.toLowerCase() === app.email.toLowerCase())
-    ) {
-      const matchedDept = ctx.departments.find(
-        (d) => d.name.toLowerCase() === app.departmentApplied.toLowerCase()
-      )
-      const { member } = await inviteWorkspaceMember(
+    if (newStage === "selected" && canInvite) {
+      const { token } = await createWorkspaceInvitation(
         {
           workspaceId: ctx.workspace.id,
-          fullName: app.name,
-          email: app.email,
-          departmentId: matchedDept?.id ?? null,
-          departmentName: app.departmentApplied,
-          role: "member",
+          tenureId: ctx.activeTenureId,
+          departmentId: cand.preferredDeptId ?? null,
+          candidateId: cand.id,
+          email: cand.email,
+          role: "executive",
+          invitedByMemberId: ctx.currentMemberId,
         },
         isMembersLive
       )
-      if (member) {
-        setMembers((prev) => [...prev, member])
+      if (token) {
+        setStatusMessage(
+          `${cand.fullName} selected — onboarding invitation generated.`
+        )
       }
     }
   }
 
   const isLiveBadge =
-    activeTab === "members" ? isMembersLive : isApplicantsLive
+    activeTab === "members" ? isMembersLive : isCandidatesLive
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
@@ -306,22 +339,22 @@ function RecruitmentContent() {
             onClick={copyInviteLink}
             className="rounded-lg bg-zinc-900 border border-zinc-700 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
           >
-            {copiedInvite ? "Copied Invite Link ✓" : "Copy Invite Link"}
+            {copiedInvite ? "Copied Link ✓" : "Copy Signup Link"}
           </button>
           {activeTab === "members" && canInvite && (
             <button
               onClick={() => setIsInviteOpen(true)}
               className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 transition-colors shadow cursor-pointer"
             >
-              + Add Member
+              + Invite Member
             </button>
           )}
-          {activeTab === "pipeline" && canAddApplicant && (
+          {activeTab === "pipeline" && canAddCandidate && (
             <button
-              onClick={() => setIsApplicantOpen(true)}
+              onClick={() => setIsCandidateOpen(true)}
               className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 transition-colors shadow cursor-pointer"
             >
-              + Add Applicant
+              + Add Candidate
             </button>
           )}
         </div>
@@ -330,6 +363,12 @@ function RecruitmentContent() {
       {warning && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-xs font-mono text-zinc-400">
           {warning}
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-xs font-mono text-zinc-200">
+          {statusMessage}
         </div>
       )}
 
@@ -360,13 +399,13 @@ function RecruitmentContent() {
                 : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            Recruitment Pipeline ({applicants.length})
+            Candidate Pipeline ({candidates.length})
           </button>
         </div>
 
-        {ctx.currentRole === "member" && (
+        {ctx.currentRole === "executive" && (
           <span className="hidden sm:inline text-[11px] font-mono text-zinc-500">
-            Directory read-only for members
+            Directory read-only for executives
           </span>
         )}
       </div>
@@ -401,9 +440,6 @@ function RecruitmentContent() {
                         <div className="font-semibold text-zinc-200 truncate">
                           {member.fullName}
                         </div>
-                        <div className="text-[11px] font-mono text-zinc-500 truncate">
-                          {member.email}
-                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-4 font-mono text-zinc-300">
@@ -423,7 +459,8 @@ function RecruitmentContent() {
                         >
                           <option value="super_core">Super Core</option>
                           <option value="department_head">Dept Head</option>
-                          <option value="member">Member</option>
+                          <option value="subhead">Subhead</option>
+                          <option value="executive">Executive</option>
                         </select>
                       ) : (
                         <span
@@ -466,96 +503,88 @@ function RecruitmentContent() {
         </div>
       )}
 
-      {/* VIEW B: Recruitment Pipeline */}
+      {/* VIEW B: Candidate Pipeline */}
       {activeTab === "pipeline" && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {(["applied", "interview", "accepted"] as const).map((stage) => {
-            const stageApplicants = applicants.filter((a) => a.stage === stage)
-            const stageLabels: Record<string, string> = {
-              applied: "New Applications",
-              interview: "Interview Scheduled",
-              accepted: "Approved / Inducted",
-            }
+          {PIPELINE_COLUMNS.map((col) => {
+            const colCandidates = candidates.filter((c) =>
+              col.stages.includes(c.stage)
+            )
 
             return (
               <div
-                key={stage}
+                key={col.label}
                 className="rounded-2xl border border-zinc-800/80 bg-zinc-900/30 p-5 space-y-4 min-h-[400px]"
               >
                 <div className="flex items-center justify-between border-b border-zinc-800/60 pb-3">
                   <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-300">
-                    {stageLabels[stage]}
+                    {col.label}
                   </h3>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
-                    {stageApplicants.length}
+                    {colCandidates.length}
                   </span>
                 </div>
 
                 <div className="space-y-3">
-                  {stageApplicants.map((app) => {
-                    const allowedManage = canManageApplicant(ctx.currentRole, {
+                  {colCandidates.map((cand) => {
+                    const allowedManage = canManageCandidate(ctx.currentRole, {
                       userDeptId: ctx.currentDepartmentId,
                       userDeptName: ctx.currentDepartmentName,
-                      applicantDeptId: app.departmentId,
-                      applicantDeptName: app.departmentApplied,
+                      candidateDeptId: cand.preferredDeptId,
+                      candidateDeptName: cand.departmentName,
                     })
 
                     return (
                       <div
-                        key={app.id}
+                        key={cand.id}
                         className="rounded-xl border border-zinc-800/80 bg-zinc-900/80 p-4 space-y-3 shadow-sm hover:border-zinc-700 transition-all"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400 truncate">
-                            {app.departmentApplied}
+                            {cand.departmentName}
                           </span>
                           <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                            {app.appliedDate}
+                            {cand.appliedDate}
                           </span>
                         </div>
 
                         <div>
                           <p className="text-sm font-bold text-zinc-100">
-                            {app.name}
+                            {cand.fullName}
                           </p>
                           <p className="text-xs font-mono text-zinc-500">
-                            {app.email}
+                            {cand.email}
                           </p>
                         </div>
 
-                        {app.portfolioUrl && (
+                        {cand.resumeUrl && (
                           <div className="text-[11px] font-mono text-zinc-400 truncate">
-                            Portfolio:{" "}
+                            Resume:{" "}
                             <span className="text-zinc-200 underline">
-                              {app.portfolioUrl}
+                              {cand.resumeUrl}
                             </span>
                           </div>
                         )}
 
                         <div className="flex items-center justify-between pt-2 border-t border-zinc-800/40">
-                          {stage !== "accepted" && allowedManage && (
+                          {col.nextStage && allowedManage && (
                             <button
                               onClick={() =>
-                                advanceApplicant(
-                                  app,
-                                  stage === "applied" ? "interview" : "accepted"
-                                )
+                                advanceCandidate(cand, col.nextStage!)
                               }
                               className="text-[11px] font-mono font-bold text-zinc-300 hover:text-white cursor-pointer"
                             >
-                              {stage === "applied"
-                                ? "Advance to Interview →"
-                                : "Accept & Induct ✓"}
+                              {col.nextLabel}
                             </button>
                           )}
-                          {stage !== "accepted" && !allowedManage && (
+                          {col.nextStage && !allowedManage && (
                             <span className="text-[10px] font-mono text-zinc-600">
                               View only
                             </span>
                           )}
-                          {stage === "accepted" && (
+                          {!col.nextStage && (
                             <span className="text-[10px] font-mono text-emerald-400 font-bold">
-                              Inducted into Team
+                              Selected for Onboarding
                             </span>
                           )}
                         </div>
@@ -563,7 +592,7 @@ function RecruitmentContent() {
                     )
                   })}
 
-                  {stageApplicants.length === 0 && (
+                  {colCandidates.length === 0 && (
                     <div className="h-28 flex items-center justify-center border border-dashed border-zinc-800/60 rounded-xl text-[11px] font-mono text-zinc-600">
                       No candidates in this stage
                     </div>
@@ -575,13 +604,13 @@ function RecruitmentContent() {
         </div>
       )}
 
-      {/* Add Member Modal */}
+      {/* Invite Member Modal */}
       {isInviteOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-200 font-mono">
-                Add Team Member
+                Create Workspace Invitation
               </h3>
               <button
                 onClick={() => setIsInviteOpen(false)}
@@ -591,21 +620,7 @@ function RecruitmentContent() {
               </button>
             </div>
 
-            <form onSubmit={handleSendInvite} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono uppercase text-zinc-400">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Rohan Verma"
-                  value={inviteName}
-                  onChange={(e) => setInviteName(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-                />
-              </div>
-
+            <form onSubmit={handleCreateInvite} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-[11px] font-mono uppercase text-zinc-400">
                   Member Email
@@ -640,23 +655,23 @@ function RecruitmentContent() {
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Assigned Role
+                    Role
                   </label>
                   <select
-                    value={
-                      ctx.currentRole === "department_head"
-                        ? "member"
-                        : inviteRole
-                    }
+                    value={inviteRole}
                     onChange={(e) =>
                       setInviteRole(e.target.value as WorkspaceRole)
                     }
-                    disabled={ctx.currentRole === "department_head"}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600 disabled:opacity-60"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                   >
-                    <option value="member">Member</option>
-                    <option value="department_head">Dept Head</option>
-                    <option value="super_core">Super Core</option>
+                    <option value="executive">Executive</option>
+                    <option value="subhead">Subhead</option>
+                    {ctx.currentRole === "super_core" && (
+                      <>
+                        <option value="department_head">Dept Head</option>
+                        <option value="super_core">Super Core</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
@@ -673,7 +688,7 @@ function RecruitmentContent() {
                   type="submit"
                   className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-zinc-950 hover:bg-zinc-200 cursor-pointer"
                 >
-                  Confirm & Add
+                  Create & Copy Link
                 </button>
               </div>
             </form>
@@ -681,23 +696,23 @@ function RecruitmentContent() {
         </div>
       )}
 
-      {/* Add Applicant Modal */}
-      {isApplicantOpen && (
+      {/* Add Candidate Modal */}
+      {isCandidateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-200 font-mono">
-                Add Recruitment Applicant
+                Add Candidate
               </h3>
               <button
-                onClick={() => setIsApplicantOpen(false)}
+                onClick={() => setIsCandidateOpen(false)}
                 className="text-zinc-400 hover:text-white text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleAddApplicant} className="space-y-4">
+            <form onSubmit={handleAddCandidate} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-[11px] font-mono uppercase text-zinc-400">
                   Candidate Name
@@ -705,8 +720,8 @@ function RecruitmentContent() {
                 <input
                   type="text"
                   placeholder="e.g. Ananya Iyer"
-                  value={appName}
-                  onChange={(e) => setAppName(e.target.value)}
+                  value={candName}
+                  onChange={(e) => setCandName(e.target.value)}
                   required
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
                 />
@@ -719,8 +734,8 @@ function RecruitmentContent() {
                 <input
                   type="email"
                   placeholder="candidate@campus.edu"
-                  value={appEmail}
-                  onChange={(e) => setAppEmail(e.target.value)}
+                  value={candEmail}
+                  onChange={(e) => setCandEmail(e.target.value)}
                   required
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
                 />
@@ -729,11 +744,11 @@ function RecruitmentContent() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Department
+                    Preferred Department
                   </label>
                   <select
-                    value={appDept}
-                    onChange={(e) => setAppDept(e.target.value)}
+                    value={candDept}
+                    onChange={(e) => setCandDept(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                   >
                     {selectableDepartments.map((name) => (
@@ -746,13 +761,13 @@ function RecruitmentContent() {
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Portfolio (optional)
+                    Resume / Portfolio
                   </label>
                   <input
                     type="text"
                     placeholder="github.com/..."
-                    value={appPortfolio}
-                    onChange={(e) => setAppPortfolio(e.target.value)}
+                    value={candResume}
+                    onChange={(e) => setCandResume(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
                   />
                 </div>
@@ -761,7 +776,7 @@ function RecruitmentContent() {
               <div className="flex items-center justify-end space-x-2 pt-3 border-t border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setIsApplicantOpen(false)}
+                  onClick={() => setIsCandidateOpen(false)}
                   className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:text-white cursor-pointer"
                 >
                   Cancel

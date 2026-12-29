@@ -42,10 +42,9 @@ function VaultContent() {
 
   // Issue Modal State
   const [isIssueOpen, setIsIssueOpen] = useState(false)
-  const [issueTitle, setIssueTitle] = useState(
+  const [issueEventTitle, setIssueEventTitle] = useState(
     "Certificate of Achievement & Participation"
   )
-  const [issueIssuer, setIssueIssuer] = useState("Executive Council")
   const [issueRecipient, setIssueRecipient] = useState("")
   const [issueEmail, setIssueEmail] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -88,7 +87,7 @@ function VaultContent() {
     if (!selected) return
     const url = `${window.location.origin}/dashboard/vault?ws=${encodeURIComponent(
       ctx.workspace.slug
-    )}&code=${encodeURIComponent(selected.certificateCode)}`
+    )}&hash=${encodeURIComponent(selected.verificationHash)}`
     navigator.clipboard.writeText(url)
     setCopiedLink(true)
     setTimeout(() => setCopiedLink(false), 2000)
@@ -96,18 +95,23 @@ function VaultContent() {
 
   const handleIssue = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canIssue || !issueRecipient.trim() || !issueTitle.trim()) return
+    if (
+      !canIssue ||
+      !issueRecipient.trim() ||
+      !issueEmail.trim() ||
+      !issueEventTitle.trim()
+    ) {
+      return
+    }
     setIsSubmitting(true)
     setActionError(null)
 
     const { certificate, error } = await issueWorkspaceCertificate(
       {
         workspaceId: ctx.workspace.id,
-        title: issueTitle.trim(),
-        issuer: issueIssuer.trim() || ctx.workspace.name,
+        eventTitle: issueEventTitle.trim(),
         recipientName: issueRecipient.trim(),
-        recipientEmail: issueEmail.trim() || undefined,
-        issuedBy: ctx.currentUserId,
+        recipientEmail: issueEmail.trim(),
       },
       isLive
     )
@@ -158,11 +162,11 @@ function VaultContent() {
   <path d="M56 80 V56 H80 M1064 80 V56 H1040 M56 640 V664 H80 M1064 640 V664 H1040" fill="none" stroke="#71717a" stroke-width="3" />
   <text x="560" y="135" text-anchor="middle" fill="#71717a" font-family="monospace" font-size="14" letter-spacing="4">OFFICIAL CREDENTIAL OF ACHIEVEMENT</text>
   <text x="560" y="195" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="800" font-size="34">${escapeXml(
-    selected.title.toUpperCase()
+    selected.eventTitle.toUpperCase()
   )}</text>
   <text x="560" y="250" text-anchor="middle" fill="#a1a1aa" font-family="monospace" font-size="16">${escapeXml(
     ctx.workspace.name
-  )} — ${escapeXml(selected.issuer)}</text>
+  )}</text>
   <text x="560" y="325" text-anchor="middle" fill="#71717a" font-family="monospace" font-size="15">This document is proudly presented to</text>
   <text x="560" y="395" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="700" font-size="48">${escapeXml(
     selected.recipientName
@@ -178,14 +182,14 @@ function VaultContent() {
     selected.issuedAt
   )}</text>
   <text x="1024" y="622" text-anchor="end" fill="#71717a" font-family="monospace" font-size="13">ID: ${escapeXml(
-    selected.certificateCode
+    selected.verificationHash
   )}</text>
 </svg>`
     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
     link.href = url
-    link.download = `${selected.certificateCode}.svg`
+    link.download = `${selected.verificationHash}.svg`
     link.click()
     URL.revokeObjectURL(url)
   }
@@ -263,7 +267,6 @@ function VaultContent() {
 
       {/* Main Grid: Issued Records List + Live Certificate Canvas Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Issued Certificates (5 cols) */}
         <div className="print:hidden lg:col-span-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-400">
@@ -288,32 +291,29 @@ function VaultContent() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400 truncate">
-                    {cert.issuer}
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {cert.issuedAt}
                   </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-mono text-zinc-500">
-                      {cert.issuedAt}
-                    </span>
-                    {canDelete && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleDelete(cert)
-                        }}
-                        title="Revoke certificate"
-                        className="text-[10px] text-zinc-600 hover:text-red-400 cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
+                  {canDelete && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDelete(cert)
+                      }}
+                      title="Revoke certificate"
+                      className="text-[10px] text-zinc-600 hover:text-red-400 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
 
-                <h3 className="text-sm font-bold text-zinc-100">{cert.title}</h3>
+                <h3 className="text-sm font-bold text-zinc-100">
+                  {cert.eventTitle}
+                </h3>
                 <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
                   <span>{cert.recipientName}</span>
-                  <span className="text-zinc-500">{cert.certificateCode}</span>
+                  <span className="text-zinc-500">{cert.verificationHash}</span>
                 </div>
               </div>
             ))}
@@ -326,7 +326,6 @@ function VaultContent() {
           </div>
         </div>
 
-        {/* Right Column: High-Fidelity Printable Certificate Canvas (7 cols) */}
         <div className="lg:col-span-7 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6 sm:p-8 flex flex-col justify-between space-y-6 relative overflow-hidden">
           {selected ? (
             <>
@@ -344,10 +343,10 @@ function VaultContent() {
                     Official Credential of Achievement
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
-                    {selected.title}
+                    {selected.eventTitle}
                   </h2>
                   <p className="text-xs font-mono text-zinc-400">
-                    {ctx.workspace.name} — {selected.issuer}
+                    {ctx.workspace.name}
                   </p>
                 </div>
 
@@ -377,7 +376,7 @@ function VaultContent() {
                       ISSUED: {selected.issuedAt}
                     </div>
                     <div className="text-zinc-500">
-                      ID: {selected.certificateCode}
+                      ID: {selected.verificationHash}
                     </div>
                   </div>
                 </div>
@@ -415,25 +414,12 @@ function VaultContent() {
             <form onSubmit={handleIssue} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-[11px] font-mono uppercase text-zinc-400">
-                  Certificate Title
+                  Event / Certificate Title
                 </label>
                 <input
                   type="text"
-                  value={issueTitle}
-                  onChange={(e) => setIssueTitle(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono uppercase text-zinc-400">
-                  Issuing Body / Department
-                </label>
-                <input
-                  type="text"
-                  value={issueIssuer}
-                  onChange={(e) => setIssueIssuer(e.target.value)}
+                  value={issueEventTitle}
+                  onChange={(e) => setIssueEventTitle(e.target.value)}
                   required
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                 />
@@ -456,13 +442,14 @@ function VaultContent() {
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-mono uppercase text-zinc-400">
-                    Email (optional)
+                    Recipient Email
                   </label>
                   <input
                     type="email"
                     placeholder="student@campus.edu"
                     value={issueEmail}
                     onChange={(e) => setIssueEmail(e.target.value)}
+                    required
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
                   />
                 </div>

@@ -1,7 +1,7 @@
 // ==============================================================================
 // ELEV8ED ROLE-BASED ACCESS CONTROL (RBAC) ENGINE
-// Hierarchy: super_core > department_head > member
-// Mirrored in supabase/schema.sql Row Level Security (RLS) policies
+// Matches database_schema.txt user_role enum:
+// super_core > department_head > subhead > executive
 // ==============================================================================
 
 import { WorkspaceRole } from "./types"
@@ -15,8 +15,8 @@ export type AppPermission =
   | "task:create"
   | "task:manage_all"
   | "task:manage_department"
-  | "applicant:manage_all"
-  | "applicant:manage_department"
+  | "candidate:manage_all"
+  | "candidate:manage_department"
   | "certificate:issue"
   | "certificate:delete"
 
@@ -30,8 +30,8 @@ const ROLE_PERMISSIONS: Record<WorkspaceRole, AppPermission[]> = {
     "task:create",
     "task:manage_all",
     "task:manage_department",
-    "applicant:manage_all",
-    "applicant:manage_department",
+    "candidate:manage_all",
+    "candidate:manage_department",
     "certificate:issue",
     "certificate:delete",
   ],
@@ -39,9 +39,10 @@ const ROLE_PERMISSIONS: Record<WorkspaceRole, AppPermission[]> = {
     "member:invite",
     "task:create",
     "task:manage_department",
-    "applicant:manage_department",
+    "candidate:manage_department",
   ],
-  member: ["task:create"],
+  subhead: ["task:create", "task:manage_department", "candidate:manage_department"],
+  executive: ["task:create"],
 }
 
 export function hasPermission(
@@ -52,77 +53,23 @@ export function hasPermission(
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false
 }
 
-export function canManageTask(
-  role: WorkspaceRole,
-  opts: {
-    userId: string | null
-    userDeptId: string | null
-    userDeptName: string | null
-    taskDeptId?: string | null
-    taskDeptName?: string
-    taskAssigneeId?: string | null
-    taskCreatedBy?: string | null
-  }
-): boolean {
-  if (role === "super_core") return true
-
-  if (role === "department_head") {
-    if (opts.userDeptId && opts.taskDeptId) {
-      return opts.userDeptId === opts.taskDeptId
-    }
-    if (opts.userDeptName && opts.taskDeptName) {
-      return opts.userDeptName.toLowerCase() === opts.taskDeptName.toLowerCase()
-    }
-    // If no department is bound yet in demo mode, allow department head actions
-    return !opts.userDeptId
-  }
-
-  // Regular member can update tasks assigned to or created by them
-  if (opts.userId) {
-    return opts.taskAssigneeId === opts.userId || opts.taskCreatedBy === opts.userId
-  }
-  return false
-}
-
-export function canDeleteTask(
+export function canManageCandidate(
   role: WorkspaceRole,
   opts: {
     userDeptId: string | null
     userDeptName: string | null
-    taskDeptId?: string | null
-    taskDeptName?: string
+    candidateDeptId?: string | null
+    candidateDeptName?: string
   }
 ): boolean {
   if (role === "super_core") return true
-  if (role === "department_head") {
-    if (opts.userDeptId && opts.taskDeptId) {
-      return opts.userDeptId === opts.taskDeptId
+  if (role === "department_head" || role === "subhead") {
+    if (opts.userDeptId && opts.candidateDeptId) {
+      return opts.userDeptId === opts.candidateDeptId
     }
-    if (opts.userDeptName && opts.taskDeptName) {
-      return opts.userDeptName.toLowerCase() === opts.taskDeptName.toLowerCase()
-    }
-    return !opts.userDeptId
-  }
-  return false
-}
-
-export function canManageApplicant(
-  role: WorkspaceRole,
-  opts: {
-    userDeptId: string | null
-    userDeptName: string | null
-    applicantDeptId?: string | null
-    applicantDeptName?: string
-  }
-): boolean {
-  if (role === "super_core") return true
-  if (role === "department_head") {
-    if (opts.userDeptId && opts.applicantDeptId) {
-      return opts.userDeptId === opts.applicantDeptId
-    }
-    if (opts.userDeptName && opts.applicantDeptName) {
+    if (opts.userDeptName && opts.candidateDeptName) {
       return (
-        opts.userDeptName.toLowerCase() === opts.applicantDeptName.toLowerCase()
+        opts.userDeptName.toLowerCase() === opts.candidateDeptName.toLowerCase()
       )
     }
     return !opts.userDeptId
@@ -136,19 +83,23 @@ export function getRoleLabel(role: WorkspaceRole): string {
       return "Super Core"
     case "department_head":
       return "Dept Head"
-    case "member":
-      return "Member"
+    case "subhead":
+      return "Subhead"
+    case "executive":
+      return "Executive"
   }
 }
 
 export function getRoleDescription(role: WorkspaceRole): string {
   switch (role) {
     case "super_core":
-      return "Full committee control across departments, roles, tasks, and certificates."
+      return "Full committee control across departments, roles, tasks, recruitment, and certificates."
     case "department_head":
-      return "Manages tasks, invites members, and screens applicants inside their department."
-    case "member":
-      return "Creates tasks, updates their own assigned work, and views workspace resources."
+      return "Manages tasks, invites executives, and reviews candidates inside their department."
+    case "subhead":
+      return "Coordinates department tasks and assists with candidate screening."
+    case "executive":
+      return "Creates tasks, updates assigned work, and views workspace resources."
   }
 }
 
@@ -161,7 +112,9 @@ export function getRoleBadgeClass(role: WorkspaceRole): string {
       return "bg-white text-zinc-950 border border-white"
     case "department_head":
       return "bg-zinc-800 text-zinc-100 border border-zinc-600"
-    case "member":
+    case "subhead":
+      return "bg-zinc-900 text-zinc-200 border border-zinc-700"
+    case "executive":
       return "bg-zinc-900 text-zinc-400 border border-zinc-800"
   }
 }
