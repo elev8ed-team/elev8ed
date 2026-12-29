@@ -102,6 +102,6 @@ export interface WorkspaceSessionContext {
   currentRole: WorkspaceRole
   currentDepartmentId: string | null
   currentDepartmentName: string | null
-  dataSource: "supabase" | "demo"
+  dataSource: "supabase" | "unavailable"
   tableWarning: string | null
 }

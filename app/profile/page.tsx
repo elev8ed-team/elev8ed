@@ -29,6 +29,10 @@ function ProfileContent() {
     async function load() {
       const sessionCtx = await loadWorkspaceContext(slug)
       if (!active) return
+      if (!sessionCtx.currentUserId) {
+        window.location.href = `/login?next=${encodeURIComponent(`/profile${wsQuery}`)}`
+        return
+      }
       setCtx(sessionCtx)
       setFullName(sessionCtx.currentUserName)
       setLoading(false)
@@ -37,7 +41,7 @@ function ProfileContent() {
     return () => {
       active = false
     }
-  }, [slug])
+  }, [slug, wsQuery])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,8 +51,9 @@ function ProfileContent() {
     setErrorMessage(null)
 
     if (!ctx.currentUserId) {
-      setStatusMessage("Updated in preview mode. Sign in to save to Supabase.")
+      setErrorMessage("Your session has expired. Please sign in again.")
       setSaving(false)
+      window.location.href = `/login?next=${encodeURIComponent(`/profile${wsQuery}`)}`
       return
     }
 
@@ -86,7 +91,7 @@ function ProfileContent() {
               {ctx.currentUserName}
             </h1>
             <p className="text-xs font-mono text-zinc-500 mt-1">
-              {ctx.currentUserEmail || "Preview session (not signed in)"}
+              {ctx.currentUserEmail}
             </p>
           </div>
 
@@ -185,7 +190,7 @@ function ProfileContent() {
             </label>
             <input
               type="text"
-              value={ctx.currentUserEmail || "Sign in to link an email"}
+              value={ctx.currentUserEmail || ""}
               disabled
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950/50 px-3 py-2 text-sm text-zinc-500 font-mono"
             />

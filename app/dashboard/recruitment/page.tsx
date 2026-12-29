@@ -306,9 +306,6 @@ function RecruitmentContent() {
     }
   }
 
-  const isLiveBadge =
-    activeTab === "members" ? isMembersLive : isCandidatesLive
-
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
       {/* Top Header */}
@@ -324,9 +321,6 @@ function RecruitmentContent() {
               )}`}
             >
               {getRoleLabel(ctx.currentRole)}
-            </span>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-500">
-              {isLiveBadge ? "Live DB" : "Preview"}
             </span>
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white mt-2">

@@ -23,8 +23,9 @@ export async function GET(request: Request) {
     }
   )
 
-  // Destroy the session on the server and wipe the browser cookies
+  // Destroy the session on the server and wipe auth cookies
   await supabase.auth.signOut()
+  cookieStore.delete('elev8ed_demo_mode')
 
   // Redirect cleanly back to the login page
   return NextResponse.redirect(`${origin}/login`)

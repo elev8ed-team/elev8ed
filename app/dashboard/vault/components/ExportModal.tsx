@@ -130,8 +130,8 @@ export function ExportModal({
       // Persist records locally immediately so QR verification works instantaneously
       saveVerificationRecordsLocally(verificationRecords)
 
-      // Attempt to persist records to Supabase certificates table (graceful fallback if RLS/offline)
-      if (workspaceId && workspaceId !== 'demo-workspace' && workspaceId !== 'ws-fallback') {
+      // Persist records to Supabase certificates table
+      if (workspaceId) {
         setProgress({
           status: 'saving',
           current: selectedRows.length,

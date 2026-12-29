@@ -8,33 +8,24 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Check demo mode bypass
-  const hasDemoCookie = request.cookies.get("elev8ed_demo_mode")?.value === "true"
-  const hasDemoParam = request.nextUrl.searchParams.get("demo") === "true"
-
-  if (hasDemoParam) {
-    supabaseResponse.cookies.set("elev8ed_demo_mode", "true", { path: "/", maxAge: 86400 })
+  // Clear any legacy demo cookie if still present in a user's browser
+  if (request.cookies.has("elev8ed_demo_mode")) {
+    supabaseResponse.cookies.delete("elev8ed_demo_mode")
   }
 
-  // Allow previewing of workspace and dashboard routes without hard-blocking users
-  const isPreviewRoute =
-    hasDemoCookie ||
-    hasDemoParam ||
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/workspace") ||
-    pathname.startsWith("/profile")
-
-  // Define public authentication routes
+  // Define public routes that do not require authentication
   const isAuthRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/forgot-password") ||
     pathname.startsWith("/reset-password")
 
-  // Allow Supabase OAuth and email verification handlers to execute freely
   const isAuthCallback = pathname.startsWith("/auth")
+  const isPublicVerifyRoute = pathname.startsWith("/verify")
+  const isPublicRoute =
+    pathname === "/" || isAuthRoute || isAuthCallback || isPublicVerifyRoute
 
-  // Try to validate Supabase user if client is configured
+  // Validate Supabase user session
   let user = null
   try {
     const supabase = createServerClient(
@@ -68,24 +59,28 @@ export async function updateSession(request: NextRequest) {
     console.error("Supabase auth check error:", err)
   }
 
-  // Rule 1: If user is NOT logged in and tries to access internal pages (and not in preview)
-  if (!user && !isAuthRoute && !isAuthCallback && pathname !== "/" && !isPreviewRoute) {
+  // Rule 1: Unauthenticated users accessing protected routes are redirected to /login
+  if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone()
+    const nextPath = `${pathname}${request.nextUrl.search}`
     url.pathname = "/login"
+    url.search = `?next=${encodeURIComponent(nextPath)}`
     return NextResponse.redirect(url)
   }
 
-  // Rule 2: If user IS logged in and tries to visit login/signup pages, bounce them to workspace
+  // Rule 2: Authenticated users visiting auth pages are redirected to /workspace
   if (user && isAuthRoute) {
     const url = request.nextUrl.clone()
     url.pathname = "/workspace"
+    url.search = ""
     return NextResponse.redirect(url)
   }
 
-  // Rule 3: If user IS logged in and visits the public root landing page (/), express-route them to workspace
+  // Rule 3: Authenticated users visiting the landing page are routed straight to /workspace
   if (user && pathname === "/") {
     const url = request.nextUrl.clone()
     url.pathname = "/workspace"
+    url.search = ""
     return NextResponse.redirect(url)
   }
 

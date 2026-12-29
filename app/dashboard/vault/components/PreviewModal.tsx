@@ -65,11 +65,6 @@ export function PreviewModal({
           url = buildVerificationUrl(payload)
           qrDataUrl = await generateQrDataUrl(url, 320)
           saveVerificationRecordsLocally([payload])
-        } else {
-          // Placeholder demo QR when no spreadsheet is imported yet
-          const demoUrl = `${window.location.origin}/verify/DEMO-PREVIEW`
-          url = demoUrl
-          qrDataUrl = await generateQrDataUrl(demoUrl, 320)
         }
 
         const rendered = await renderCertificateToCanvasDataUrl(

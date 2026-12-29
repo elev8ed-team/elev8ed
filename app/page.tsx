@@ -39,13 +39,13 @@ const features = [
   },
 ]
 
-const upcoming = [
-  "Task management & tracking",
-  "Attendance & participation tools",
-  "Automated certificate engine",
-  "Seamless annual handover vaults",
-  "Interactive event workflows",
-  "AI admin automations",
+const highlights = [
+  "Real-time Kanban task management",
+  "CertiSwift mass certificate studio",
+  "QR authenticity verification pages",
+  "Structured recruitment pipelines",
+  "Role-based access & hierarchy",
+  "Multi-tenure workspace cycles",
 ]
 
 export default function HomePage() {
@@ -68,13 +68,6 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition-all hover:text-white hover:border-zinc-500"
-            >
-              Dashboard
-            </Link>
-
             <Link
               href="/login"
               className="inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-all hover:text-foreground"
@@ -112,17 +105,17 @@ export default function HomePage() {
 
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link
-                href="/dashboard"
+                href="/signup"
                 className="inline-flex h-10 items-center justify-center rounded-lg bg-white px-5 text-xs font-bold text-zinc-950 shadow transition-all hover:bg-zinc-200 hover:scale-[1.02] active:scale-[0.98]"
               >
-                Explore Dashboard →
+                Get Started →
               </Link>
 
               <Link
-                href="/signup"
+                href="/login"
                 className="inline-flex h-10 items-center justify-center rounded-lg border border-input bg-background px-5 text-xs font-semibold text-foreground shadow-sm transition-all hover:bg-accent hover:text-accent-foreground"
               >
-                Get started
+                Sign in
               </Link>
             </div>
 
@@ -152,8 +145,8 @@ export default function HomePage() {
                   <p className="text-xs font-bold tracking-tight">Elev8ed Workspace</p>
                   <p className="text-[10px] text-muted-foreground">Active Committee Profile</p>
                 </div>
-                <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary ring-1 ring-inset ring-primary/20 animate-pulse">
-                  v1.0 MVP
+                <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary ring-1 ring-inset ring-primary/20">
+                  Live
                 </span>
               </div>
 
@@ -175,12 +168,12 @@ export default function HomePage() {
 
                 <div className="grid gap-3 sm:grid-cols-2 text-[10px] text-muted-foreground">
                   <div className="rounded-xl border border-border/40 bg-background/30 p-3">
-                    <span className="font-semibold block mb-0.5 text-foreground">Stack</span>
-                    Next.js, Tailwind, Supabase
+                    <span className="font-semibold block mb-0.5 text-foreground">Access Control</span>
+                    Role-based committee permissions
                   </div>
                   <div className="rounded-xl border border-border/40 bg-background/30 p-3">
-                    <span className="font-semibold block mb-0.5 text-foreground">Host</span>
-                    Deploys directly on Vercel
+                    <span className="font-semibold block mb-0.5 text-foreground">Credentials</span>
+                    QR-verified digital certificates
                   </div>
                 </div>
               </div>
@@ -218,7 +211,7 @@ export default function HomePage() {
         <div className="rounded-3xl border border-border/40 bg-card/35 p-6 backdrop-blur-sm lg:p-8">
           <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
             <div className="space-y-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">UPCOMING RELEASES</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">CORE CAPABILITIES</span>
               <h3 className="text-xl font-bold tracking-tight sm:text-2xl">
                 A cleaner, smarter blueprint for campus operations.
               </h3>
@@ -244,7 +237,7 @@ export default function HomePage() {
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2">
-              {upcoming.map((item) => (
+              {highlights.map((item) => (
                 <div
                   key={item}
                   className="flex items-center gap-2.5 rounded-lg border border-border/40 bg-background/40 p-3 text-xs text-foreground transition-all hover:border-primary/10 hover:bg-background/80"

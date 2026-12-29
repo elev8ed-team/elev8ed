@@ -17,7 +17,6 @@ function FigmaDashboardContent() {
 
   const [ctx, setCtx] = useState<WorkspaceSessionContext | null>(null)
   const [tasks, setTasks] = useState<WorkspaceTask[]>([])
-  const [isTasksLive, setIsTasksLive] = useState(false)
   const [warning, setWarning] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -34,7 +33,6 @@ function FigmaDashboardContent() {
       if (!active) return
       setCtx(sessionCtx)
       setTasks(tasksResult.tasks)
-      setIsTasksLive(tasksResult.live)
       setWarning(sessionCtx.tableWarning || tasksResult.warning)
       setLoading(false)
     }
@@ -105,9 +103,6 @@ function FigmaDashboardContent() {
             >
               {getRoleLabel(ctx.currentRole)}
             </span>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-500">
-              {isTasksLive ? "Live DB" : "Preview"}
-            </span>
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white mt-2">
             {ctx.workspace.name}
@@ -146,7 +141,7 @@ function FigmaDashboardContent() {
               Priority Action Feed
             </h2>
             <span className="text-[11px] font-mono text-zinc-500">
-              {isTasksLive ? "Live Sync" : "Sample Sync"}
+              {activeFeed.length} active
             </span>
           </div>
 

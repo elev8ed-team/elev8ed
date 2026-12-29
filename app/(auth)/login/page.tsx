@@ -8,13 +8,18 @@ import { supabase } from '../../../lib/supabase'
 function LoginForm() {
   const searchParams = useSearchParams()
   const errorParam = searchParams.get('error')
+  const nextParam = searchParams.get('next')
+  const safeNext =
+    nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+      ? nextParam
+      : '/workspace'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(
     errorParam === 'auth_code_error'
-      ? 'Google OAuth is currently not configured or whitelist is pending in Supabase. You can click "Continue as Demo Admin" below to preview everything immediately!'
+      ? 'Could not complete sign-in. Please try again or use your email and password.'
       : null
   )
 
@@ -33,7 +38,7 @@ function LoginForm() {
       setErrorMessage(error.message)
       setIsLoading(false)
     } else {
-      window.location.href = '/dashboard'
+      window.location.href = safeNext
     }
   }
 
@@ -45,7 +50,7 @@ function LoginForm() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/workspace`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`,
       },
     })
 
@@ -55,50 +60,13 @@ function LoginForm() {
     }
   }
 
-  // Instant Demo Bypass Login
-  const handleDemoLogin = (targetPath: string = '/dashboard') => {
-    document.cookie = 'elev8ed_demo_mode=true; path=/; max-age=86400'
-    window.location.href = targetPath
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col space-y-2 text-center lg:text-left">
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
         <p className="text-sm text-muted-foreground">
-          Enter your credentials or use the instant preview bypass to explore the platform
+          Sign in with your account to access your committee workspaces.
         </p>
-      </div>
-
-      {/* One-Click Instant Demo Login Banner (Monochrome Figma Style) */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200">
-            Preview Mode
-          </span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-zinc-400">
-            No Login Needed
-          </span>
-        </div>
-        <p className="text-xs text-zinc-400">
-          Skip credentials and immediately inspect the operational dashboard and workspace launcher.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => handleDemoLogin('/dashboard')}
-            className="flex items-center justify-center rounded-lg bg-white px-3 py-2 text-xs font-bold text-zinc-950 shadow transition-colors hover:bg-zinc-200 cursor-pointer"
-          >
-            Enter Dashboard →
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDemoLogin('/workspace')}
-            className="flex items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 shadow transition-colors hover:bg-zinc-800 cursor-pointer"
-          >
-            Open Workspaces
-          </button>
-        </div>
       </div>
 
       {errorMessage && (
@@ -143,9 +111,9 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+          className="w-full flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
         >
-          {isLoading ? 'Processing Access...' : 'Sign In with Email'}
+          {isLoading ? 'Signing in...' : 'Sign In with Email'}
         </button>
       </form>
 
@@ -164,7 +132,7 @@ function LoginForm() {
         type="button"
         onClick={handleGoogleLogin}
         disabled={isLoading}
-        className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
       >
         <svg className="h-4 w-4" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512">
           <path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path>

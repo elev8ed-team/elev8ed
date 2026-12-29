@@ -1,7 +1,6 @@
 // ==============================================================================
 // ELEV8ED WORKSPACE DATA ACCESS LAYER
 // Strictly aligned with database_schema.txt (Supabase / PostgreSQL)
-// Uses graceful preview fallback when unauthenticated or tables are unavailable.
 // ==============================================================================
 
 import { supabase } from "./supabase"
@@ -19,7 +18,7 @@ import type {
   WorkspaceTask,
 } from "./types"
 
-// Exact 6 Figma department palettes (shared across dashboard & subpages)
+// Exact 6 department palettes (shared across dashboard & subpages)
 export const DEPARTMENT_PALETTES = [
   { name: "Red", bg: "#201314", side: "#FF9592", heading: "#611623", text: "#FFD1D9" },
   { name: "Cyan", bg: "#101B20", side: "#4CCCE6", heading: "#004558", text: "#B6ECF7" },
@@ -27,155 +26,6 @@ export const DEPARTMENT_PALETTES = [
   { name: "Plum", bg: "#201320", side: "#E796F3", heading: "#512454", text: "#F4D4F4" },
   { name: "Amber", bg: "#1D180F", side: "#FFCA16", heading: "#4D3000", text: "#FFE7B3" },
   { name: "Lime", bg: "#151A10", side: "#BDE56C", heading: "#334423", text: "#E3F7BA" },
-]
-
-export const DEFAULT_DEPARTMENTS: Department[] = [
-  { id: "dept-creative", name: "Creative & Design" },
-  { id: "dept-tech", name: "Technical & Web" },
-  { id: "dept-pr", name: "PR & Sponsorships" },
-  { id: "dept-logistics", name: "Logistics & Ops" },
-  { id: "dept-finance", name: "Finance & Treasury" },
-  { id: "dept-media", name: "Media & Research" },
-]
-
-export const DEFAULT_TASKS: WorkspaceTask[] = [
-  {
-    id: "t-1",
-    department: "Logistics & Ops",
-    title: "Finalize auditorium bookings & sound engineer for annual fest",
-    status: "in_progress",
-    priority: "urgent",
-    deadline: "2026-09-24T12:00:00Z",
-  },
-  {
-    id: "t-2",
-    department: "PR & Sponsorships",
-    title: "Review sponsorship deck & tier deliverables with Dean of Affairs",
-    status: "in_progress",
-    priority: "high",
-    deadline: "2026-09-26T12:00:00Z",
-  },
-  {
-    id: "t-3",
-    department: "Technical & Web",
-    title: "Deploy CertiSwift automated badge generator for workshop",
-    status: "todo",
-    priority: "medium",
-    deadline: "2026-09-28T12:00:00Z",
-  },
-  {
-    id: "t-4",
-    department: "Creative & Design",
-    title: "Draft social media campaign teaser video & carousel graphics",
-    status: "todo",
-    priority: "medium",
-    deadline: "2026-10-02T12:00:00Z",
-  },
-  {
-    id: "t-5",
-    department: "Finance & Treasury",
-    title: "Submit quarterly budget expense sheet & receipts to treasurer",
-    status: "done",
-    priority: "medium",
-    deadline: "2026-09-18T12:00:00Z",
-  },
-]
-
-export const DEFAULT_MEMBERS: WorkspaceMember[] = [
-  {
-    id: "m-1",
-    fullName: "Nevedhya Nair",
-    role: "super_core",
-    departmentName: "Super Core",
-    status: "active",
-  },
-  {
-    id: "m-2",
-    fullName: "Aditya Sharma",
-    role: "department_head",
-    departmentName: "Technical & Web",
-    status: "active",
-  },
-  {
-    id: "m-3",
-    fullName: "Simran Kaur",
-    role: "department_head",
-    departmentName: "Creative & Design",
-    status: "active",
-  },
-  {
-    id: "m-4",
-    fullName: "Kabir Mehta",
-    role: "subhead",
-    departmentName: "PR & Sponsorships",
-    status: "active",
-  },
-  {
-    id: "m-5",
-    fullName: "Tanvi Joshi",
-    role: "executive",
-    departmentName: "Logistics & Ops",
-    status: "active",
-  },
-]
-
-export const DEFAULT_CANDIDATES: CandidateRecord[] = [
-  {
-    id: "c-1",
-    fullName: "Aarav Patel",
-    email: "aarav.p@campus.edu",
-    departmentName: "Technical & Web",
-    stage: "interview_scheduled",
-    resumeUrl: "github.com/aaravp",
-    appliedDate: "Sep 19",
-  },
-  {
-    id: "c-2",
-    fullName: "Meera Rao",
-    email: "meera.r@campus.edu",
-    departmentName: "Creative & Design",
-    stage: "applied",
-    resumeUrl: "behance.net/meera",
-    appliedDate: "Sep 18",
-  },
-  {
-    id: "c-3",
-    fullName: "Dhruv Singhania",
-    email: "dhruv.s@campus.edu",
-    departmentName: "PR & Sponsorships",
-    stage: "selected",
-    appliedDate: "Sep 16",
-  },
-]
-
-export const DEFAULT_CERTIFICATES: CertificateRecord[] = [
-  {
-    id: "cert-1",
-    recipientName: "Devendra Sharma",
-    recipientEmail: "devendra@campus.edu",
-    eventTitle: "CertiSwift Workshop Completion Credential",
-    verificationHash: "E8-CERT-WS26-001",
-    pdfStorageUrl: "",
-    issuedAt: "Sep 18, 2026",
-  },
-  {
-    id: "cert-2",
-    recipientName: "Aarav Patel",
-    recipientEmail: "aarav.p@campus.edu",
-    eventTitle: "Annual Hackathon Finalist Honor",
-    verificationHash: "E8-CERT-HK26-014",
-    pdfStorageUrl: "",
-    issuedAt: "Aug 29, 2026",
-  },
-  {
-    id: "cert-3",
-    recipientName: "Simran Kaur",
-    recipientEmail: "simran@campus.edu",
-    eventTitle: "Tenure Merit Certificate (2025-2026 Cycle)",
-    verificationHash: "E8-CERT-TN26-004",
-    pdfStorageUrl: "",
-    issuedAt: "May 12, 2026",
-  },
 ]
 
 function isMissingTableOrPolicyError(error: { code?: string; message?: string } | null): boolean {
@@ -208,12 +58,6 @@ function formatMonthDay(value: string | null | undefined): string {
   return parsed.toLocaleDateString("en-US", { month: "short", day: "2-digit" })
 }
 
-function prettifySlug(slug: string): string {
-  return slug
-    .replace(/-/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
 function isValidUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 }
@@ -228,17 +72,17 @@ export async function loadWorkspaceContext(
   slug: string | null
 ): Promise<WorkspaceSessionContext> {
   const currentYear = new Date().getFullYear()
-  const fallbackTenure = `${currentYear}-${currentYear + 1}`
+  const defaultTenure = `${currentYear}-${currentYear + 1}`
 
-  const fallbackWorkspace = {
-    id: "demo-workspace",
-    name: slug ? prettifySlug(slug) : "ACM Student Chapter",
-    slug: slug || "acm-student-chapter",
+  const emptyWorkspace = {
+    id: "",
+    name: "No Workspace Selected",
+    slug: slug || "",
   }
 
   let currentUserId: string | null = null
   let currentUserEmail: string | null = null
-  let currentUserName = "Preview Admin"
+  let currentUserName = "Workspace Member"
 
   try {
     const {
@@ -255,51 +99,93 @@ export async function loadWorkspaceContext(
         "Workspace Member"
     }
   } catch {
-    // Continue in preview mode if auth check fails
-  }
-
-  if (!slug || !currentUserId) {
     return {
-      workspace: fallbackWorkspace,
-      departments: DEFAULT_DEPARTMENTS,
+      workspace: emptyWorkspace,
+      departments: [],
       activeTenureId: null,
-      activeTenureLabel: fallbackTenure,
-      currentUserId,
+      activeTenureLabel: defaultTenure,
+      currentUserId: null,
       currentMemberId: null,
       currentUserName,
-      currentUserEmail,
-      currentRole: "super_core",
+      currentUserEmail: null,
+      currentRole: "executive",
       currentDepartmentId: null,
       currentDepartmentName: null,
-      dataSource: "demo",
-      tableWarning: null,
+      dataSource: "unavailable",
+      tableWarning: "Unable to reach authentication service. Please try again.",
+    }
+  }
+
+  if (!currentUserId) {
+    return {
+      workspace: emptyWorkspace,
+      departments: [],
+      activeTenureId: null,
+      activeTenureLabel: defaultTenure,
+      currentUserId: null,
+      currentMemberId: null,
+      currentUserName,
+      currentUserEmail: null,
+      currentRole: "executive",
+      currentDepartmentId: null,
+      currentDepartmentName: null,
+      dataSource: "unavailable",
+      tableWarning: "Please sign in to access your workspace.",
     }
   }
 
   try {
-    const { data: wsData, error: wsError } = await supabase
-      .from("workspaces")
-      .select("id, name, slug, owner_id")
-      .eq("slug", slug)
-      .maybeSingle()
+    let wsData: { id: string; name: string; slug: string; owner_id: string | null } | null = null
+    let wsError: { message: string } | null = null
+
+    if (slug) {
+      const res = await supabase
+        .from("workspaces")
+        .select("id, name, slug, owner_id")
+        .eq("slug", slug)
+        .maybeSingle()
+      wsData = res.data as typeof wsData
+      wsError = res.error
+    } else {
+      // If no slug is provided, pick the user's first active workspace membership
+      const memberWs = await supabase
+        .from("members")
+        .select("workspaces(id, name, slug, owner_id)")
+        .eq("user_id", currentUserId)
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle()
+
+      const joined = memberWs.data?.workspaces as unknown as {
+        id: string
+        name: string
+        slug: string
+        owner_id: string | null
+      } | null
+      if (joined) {
+        wsData = joined
+      } else {
+        wsError = memberWs.error
+      }
+    }
 
     if (wsError || !wsData) {
       return {
-        workspace: fallbackWorkspace,
-        departments: DEFAULT_DEPARTMENTS,
+        workspace: emptyWorkspace,
+        departments: [],
         activeTenureId: null,
-        activeTenureLabel: fallbackTenure,
+        activeTenureLabel: defaultTenure,
         currentUserId,
         currentMemberId: null,
         currentUserName,
         currentUserEmail,
-        currentRole: "super_core",
+        currentRole: "executive",
         currentDepartmentId: null,
         currentDepartmentName: null,
-        dataSource: "demo",
+        dataSource: "unavailable",
         tableWarning: wsError
-          ? "Running in preview mode (workspace could not be loaded from Supabase)."
-          : null,
+          ? `Could not load workspace: ${wsError.message}`
+          : "No workspace found. Please select or create one from Workspaces.",
       }
     }
 
@@ -339,14 +225,11 @@ export async function loadWorkspaceContext(
       }
     }
 
-    const departments: Department[] =
-      deptsRes.data && deptsRes.data.length > 0
-        ? deptsRes.data.map((d) => ({
-            id: d.id as string,
-            name: d.name as string,
-            workspaceId: d.workspace_id as string,
-          }))
-        : DEFAULT_DEPARTMENTS
+    const departments: Department[] = (deptsRes.data || []).map((d) => ({
+      id: d.id as string,
+      name: d.name as string,
+      workspaceId: d.workspace_id as string,
+    }))
 
     const memberDeptName = memberDeptId
       ? departments.find((d) => d.id === memberDeptId)?.name ?? null
@@ -354,15 +237,15 @@ export async function loadWorkspaceContext(
 
     return {
       workspace: {
-        id: wsData.id as string,
-        name: wsData.name as string,
-        slug: wsData.slug as string,
-        ownerId: wsData.owner_id as string | null,
+        id: wsData.id,
+        name: wsData.name,
+        slug: wsData.slug,
+        ownerId: wsData.owner_id,
       },
       departments,
       activeTenureId: (tenureRes.data?.id as string | undefined) ?? null,
       activeTenureLabel:
-        (tenureRes.data?.year_label as string | undefined) || fallbackTenure,
+        (tenureRes.data?.year_label as string | undefined) || defaultTenure,
       currentUserId,
       currentMemberId: memberId,
       currentUserName,
@@ -375,19 +258,19 @@ export async function loadWorkspaceContext(
     }
   } catch {
     return {
-      workspace: fallbackWorkspace,
-      departments: DEFAULT_DEPARTMENTS,
+      workspace: emptyWorkspace,
+      departments: [],
       activeTenureId: null,
-      activeTenureLabel: fallbackTenure,
+      activeTenureLabel: defaultTenure,
       currentUserId,
       currentMemberId: null,
       currentUserName,
       currentUserEmail,
-      currentRole: "super_core",
+      currentRole: "executive",
       currentDepartmentId: null,
       currentDepartmentName: null,
-      dataSource: "demo",
-      tableWarning: "Supabase unreachable — showing preview data.",
+      dataSource: "unavailable",
+      tableWarning: "Unable to connect to Supabase. Please check your connection and try again.",
     }
   }
 }
@@ -402,7 +285,7 @@ export async function fetchWorkspaceTasks(
   isLive: boolean
 ): Promise<{ tasks: WorkspaceTask[]; live: boolean; warning: string | null }> {
   if (!isLive || !isValidUuid(workspaceId)) {
-    return { tasks: DEFAULT_TASKS, live: false, warning: null }
+    return { tasks: [], live: false, warning: null }
   }
 
   const { data, error } = await supabase
@@ -414,13 +297,12 @@ export async function fetchWorkspaceTasks(
     .order("created_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableOrPolicyError(error)) {
-      return { tasks: DEFAULT_TASKS, live: false, warning: null }
-    }
     return {
-      tasks: DEFAULT_TASKS,
+      tasks: [],
       live: false,
-      warning: `Could not load tasks: ${error.message}`,
+      warning: isMissingTableOrPolicyError(error)
+        ? "Tasks table is not configured yet in Supabase."
+        : `Could not load tasks: ${error.message}`,
     }
   }
 
@@ -456,7 +338,7 @@ export async function fetchWorkspaceMembers(
   isLive: boolean
 ): Promise<{ members: WorkspaceMember[]; live: boolean; warning: string | null }> {
   if (!isLive || !isValidUuid(workspaceId)) {
-    return { members: DEFAULT_MEMBERS, live: false, warning: null }
+    return { members: [], live: false, warning: null }
   }
 
   const { data, error } = await supabase
@@ -467,7 +349,7 @@ export async function fetchWorkspaceMembers(
 
   if (error) {
     return {
-      members: DEFAULT_MEMBERS,
+      members: [],
       live: false,
       warning: `Could not load members: ${error.message}`,
     }
@@ -506,7 +388,7 @@ export async function createWorkspaceInvitation(
   isLive: boolean
 ): Promise<{ token: string | null; error: string | null }> {
   if (!isLive || !isValidUuid(input.workspaceId)) {
-    return { token: `demo-${Date.now().toString(36)}`, error: null }
+    return { token: null, error: "Workspace is not connected to Supabase." }
   }
 
   const { data, error } = await supabase
@@ -547,7 +429,7 @@ export async function updateWorkspaceMemberRole(
   isLive: boolean
 ): Promise<{ error: string | null }> {
   if (!isLive || !isValidUuid(memberId)) {
-    return { error: null }
+    return { error: "Workspace is not connected to Supabase." }
   }
   const { error } = await supabase
     .from("members")
@@ -561,7 +443,7 @@ export async function removeWorkspaceMember(
   isLive: boolean
 ): Promise<{ error: string | null }> {
   if (!isLive || !isValidUuid(memberId)) {
-    return { error: null }
+    return { error: "Workspace is not connected to Supabase." }
   }
   const { error } = await supabase.from("members").delete().eq("id", memberId)
   return { error: error?.message ?? null }
@@ -577,7 +459,7 @@ export async function fetchWorkspaceCandidates(
   isLive: boolean
 ): Promise<{ candidates: CandidateRecord[]; live: boolean; warning: string | null }> {
   if (!isLive || !isValidUuid(workspaceId)) {
-    return { candidates: DEFAULT_CANDIDATES, live: false, warning: null }
+    return { candidates: [], live: false, warning: null }
   }
 
   const { data, error } = await supabase
@@ -589,18 +471,12 @@ export async function fetchWorkspaceCandidates(
     .order("created_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableOrPolicyError(error)) {
-      return {
-        candidates: DEFAULT_CANDIDATES,
-        live: false,
-        warning:
-          "Candidates table not accessible yet. Run supabase/schema.sql RLS policies in Supabase SQL Editor.",
-      }
-    }
     return {
-      candidates: DEFAULT_CANDIDATES,
+      candidates: [],
       live: false,
-      warning: `Could not load candidates: ${error.message}`,
+      warning: isMissingTableOrPolicyError(error)
+        ? "Candidates table is not configured yet in Supabase. Run supabase/schema.sql in Supabase SQL Editor."
+        : `Could not load candidates: ${error.message}`,
     }
   }
 
@@ -638,19 +514,7 @@ export async function createWorkspaceCandidate(
   isLive: boolean
 ): Promise<{ candidate: CandidateRecord | null; error: string | null }> {
   if (!isLive || !isValidUuid(input.workspaceId)) {
-    return {
-      candidate: {
-        id: `c-${Date.now()}`,
-        preferredDeptId: input.preferredDeptId,
-        departmentName: input.departmentName,
-        fullName: input.fullName,
-        email: input.email,
-        resumeUrl: input.resumeUrl,
-        stage: "applied",
-        appliedDate: formatMonthDay(new Date().toISOString()),
-      },
-      error: null,
-    }
+    return { candidate: null, error: "Workspace is not connected to Supabase." }
   }
 
   const { data, error } = await supabase
@@ -702,7 +566,7 @@ export async function updateWorkspaceCandidateStage(
   isLive: boolean
 ): Promise<{ error: string | null }> {
   if (!isLive || !isValidUuid(candidateId)) {
-    return { error: null }
+    return { error: "Workspace is not connected to Supabase." }
   }
 
   const { error } = await supabase
@@ -714,7 +578,7 @@ export async function updateWorkspaceCandidateStage(
 }
 
 // ==============================================================================
-// CERTIFICATES (CertiSwift Vault — matches database_schema.txt `certificates`)
+// CERTIFICATES (CertiSwift — matches database_schema.txt `certificates`)
 // ==============================================================================
 
 export async function fetchWorkspaceCertificates(
@@ -722,7 +586,7 @@ export async function fetchWorkspaceCertificates(
   isLive: boolean
 ): Promise<{ certificates: CertificateRecord[]; live: boolean; warning: string | null }> {
   if (!isLive || !isValidUuid(workspaceId)) {
-    return { certificates: DEFAULT_CERTIFICATES, live: false, warning: null }
+    return { certificates: [], live: false, warning: null }
   }
 
   const { data, error } = await supabase
@@ -734,18 +598,12 @@ export async function fetchWorkspaceCertificates(
     .order("issued_at", { ascending: false })
 
   if (error) {
-    if (isMissingTableOrPolicyError(error)) {
-      return {
-        certificates: DEFAULT_CERTIFICATES,
-        live: false,
-        warning:
-          "Certificates table not accessible yet. Run supabase/schema.sql RLS policies in Supabase SQL Editor.",
-      }
-    }
     return {
-      certificates: DEFAULT_CERTIFICATES,
+      certificates: [],
       live: false,
-      warning: `Could not load certificates: ${error.message}`,
+      warning: isMissingTableOrPolicyError(error)
+        ? "Certificates table is not configured yet in Supabase. Run supabase/schema.sql in Supabase SQL Editor."
+        : `Could not load certificates: ${error.message}`,
     }
   }
 
@@ -778,18 +636,7 @@ export async function issueWorkspaceCertificate(
   const hash = generateVerificationHash()
 
   if (!isLive || !isValidUuid(input.workspaceId)) {
-    return {
-      certificate: {
-        id: `cert-${Date.now()}`,
-        recipientName: input.recipientName,
-        recipientEmail: input.recipientEmail,
-        eventTitle: input.eventTitle,
-        verificationHash: hash,
-        pdfStorageUrl: "",
-        issuedAt: formatDateShort(new Date().toISOString()),
-      },
-      error: null,
-    }
+    return { certificate: null, error: "Workspace is not connected to Supabase." }
   }
 
   const { data, error } = await supabase
@@ -834,7 +681,7 @@ export async function deleteWorkspaceCertificate(
   isLive: boolean
 ): Promise<{ error: string | null }> {
   if (!isLive || !isValidUuid(certId)) {
-    return { error: null }
+    return { error: "Workspace is not connected to Supabase." }
   }
   const { error } = await supabase.from("certificates").delete().eq("id", certId)
   return { error: error?.message ?? null }
