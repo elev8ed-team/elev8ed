@@ -154,7 +154,9 @@ export default function WorkspaceGatewayPage() {
 
   // 3. Handle Clipboard Copying
   const handleCopyLink = () => {
-    const fullUrl = `https://elev8ed.app/dashboard?ws=${slug}`
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://elev8ed.vercel.app"
+    const fullUrl = `${origin}/dashboard?ws=${slug}`
     navigator.clipboard.writeText(fullUrl)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)

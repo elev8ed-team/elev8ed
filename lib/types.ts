@@ -1,132 +1,102 @@
 // ==============================================================================
 // ELEV8ED DOMAIN & DATA TYPES
+// Aligned with active workspace model: workspaces -> tenures -> departments -> members
 // ==============================================================================
 
-export type UserRole = "owner" | "admin" | "head" | "member"
+export type WorkspaceRole = "super_core" | "department_head" | "member"
 
-export type TaskStatus = "todo" | "in_progress" | "completed" | "cancelled"
-export type TaskPriority = "low" | "medium" | "high" | "urgent"
+export type MemberStatus = "active" | "invited" | "inactive"
+export type TaskStatus = "backlog" | "in_progress" | "review" | "done"
+export type TaskPriority = "urgent" | "medium" | "low"
+export type ApplicantStage = "applied" | "interview" | "accepted" | "rejected"
+export type CertificateStatus = "active" | "revoked"
 
-export type EventStatus = "draft" | "upcoming" | "ongoing" | "completed" | "cancelled"
-export type AnnouncementPriority = "low" | "normal" | "urgent"
-export type AnnouncementAudience = "all" | "department"
-
-export interface UserProfile {
-  id: string
-  fullName: string
-  email: string
-  college?: string
-  course?: string
-  year?: string
-  bio?: string
-  avatarUrl?: string
-  skills?: string[]
-  createdAt: string
-}
-
-export interface Committee {
+export interface Workspace {
   id: string
   name: string
   slug: string
-  description: string
-  college: string
-  category: string
-  academicYear: string
-  logoUrl?: string
-  createdBy: string
-  createdAt: string
+  ownerId?: string | null
+  createdAt?: string
+}
+
+export interface Tenure {
+  id: string
+  workspaceId: string
+  yearLabel: string
+  isActive: boolean
 }
 
 export interface Department {
   id: string
-  committeeId: string
+  workspaceId?: string
   name: string
-  description?: string
-  headId?: string
-  createdAt: string
 }
 
-export interface CommitteeMember {
+export interface WorkspaceMember {
   id: string
-  committeeId: string
-  userId: string
-  departmentId?: string
-  role: UserRole
-  title: string
-  status: "active" | "inactive"
-  joinedAt: string
-  user: UserProfile
-  departmentName?: string
+  userId?: string | null
+  workspaceId?: string
+  tenureId?: string | null
+  departmentId?: string | null
+  departmentName: string
+  fullName: string
+  email: string
+  role: WorkspaceRole
+  status: MemberStatus
+  createdAt?: string
 }
 
-export interface Task {
+export interface WorkspaceTask {
   id: string
-  committeeId: string
-  departmentId?: string
+  workspaceId?: string
+  departmentId?: string | null
+  department: string
   title: string
   description?: string
-  assignedTo?: string
-  createdBy: string
-  priority: TaskPriority
   status: TaskStatus
+  priority: TaskPriority
+  assigneeId?: string | null
+  assignee: string
   dueDate?: string
-  createdAt: string
-  completedAt?: string
-  assignee?: UserProfile
-  departmentName?: string
+  createdBy?: string | null
+  createdAt?: string
 }
 
-export interface CommitteeEvent {
+export interface RecruitmentApplicant {
   id: string
-  committeeId: string
-  departmentId?: string
+  workspaceId?: string
+  departmentId?: string | null
+  departmentApplied: string
+  name: string
+  email: string
+  portfolioUrl?: string
+  stage: ApplicantStage
+  notes?: string
+  appliedDate: string
+}
+
+export interface CertificateRecord {
+  id: string
+  workspaceId?: string
   title: string
-  description?: string
-  startTime: string
-  endTime: string
-  venue: string
-  status: EventStatus
-  createdBy: string
-  createdAt: string
-  departmentName?: string
+  issuer: string
+  recipientName: string
+  recipientEmail?: string
+  certificateCode: string
+  status: CertificateStatus
+  issuedAt: string
 }
 
-export interface Announcement {
-  id: string
-  committeeId: string
-  departmentId?: string
-  title: string
-  content: string
-  authorId: string
-  authorName: string
-  priority: AnnouncementPriority
-  audience: AnnouncementAudience
-  createdAt: string
-  departmentName?: string
-}
-
-export interface Invitation {
-  id: string
-  committeeId: string
-  committeeName: string
-  email?: string
-  departmentId?: string
-  departmentName?: string
-  role: UserRole
-  token: string
-  status: "pending" | "accepted" | "rejected" | "expired"
-  invitedBy: string
-  createdAt: string
-  expiresAt: string
-}
-
-export interface ActivityLog {
-  id: string
-  committeeId: string
-  actorId: string
-  actorName: string
-  action: string
-  entityType: "task" | "member" | "department" | "event" | "announcement" | "committee"
-  entityTitle: string
-  createdAt: string
+export interface WorkspaceSessionContext {
+  workspace: Workspace
+  departments: Department[]
+  activeTenureLabel: string
+  currentUserId: string | null
+  currentUserName: string
+  currentUserEmail: string | null
+  currentRole: WorkspaceRole
+  currentDepartmentId: string | null
+  currentDepartmentName: string | null
+  dataSource: "supabase" | "demo"
+  tableWarning: string | null
 }

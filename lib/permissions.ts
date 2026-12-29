@@ -1,116 +1,167 @@
 // ==============================================================================
 // ELEV8ED ROLE-BASED ACCESS CONTROL (RBAC) ENGINE
+// Hierarchy: super_core > department_head > member
+// Mirrored in supabase/schema.sql Row Level Security (RLS) policies
 // ==============================================================================
 
-import { UserRole } from "./types"
+import { WorkspaceRole } from "./types"
 
 export type AppPermission =
-  | "committee:edit"
-  | "committee:delete"
+  | "workspace:manage"
+  | "department:manage"
   | "member:invite"
-  | "member:remove"
   | "member:change_role"
-  | "department:create"
-  | "department:edit"
-  | "department:delete"
+  | "member:remove"
   | "task:create"
-  | "task:assign"
-  | "task:update_any"
-  | "task:delete"
-  | "event:create"
-  | "event:edit"
-  | "event:delete"
-  | "announcement:create"
-  | "announcement:delete"
-  | "analytics:view"
+  | "task:manage_all"
+  | "task:manage_department"
+  | "applicant:manage_all"
+  | "applicant:manage_department"
+  | "certificate:issue"
+  | "certificate:delete"
 
-const ROLE_PERMISSIONS: Record<UserRole, AppPermission[]> = {
-  owner: [
-    "committee:edit",
-    "committee:delete",
+const ROLE_PERMISSIONS: Record<WorkspaceRole, AppPermission[]> = {
+  super_core: [
+    "workspace:manage",
+    "department:manage",
     "member:invite",
-    "member:remove",
     "member:change_role",
-    "department:create",
-    "department:edit",
-    "department:delete",
-    "task:create",
-    "task:assign",
-    "task:update_any",
-    "task:delete",
-    "event:create",
-    "event:edit",
-    "event:delete",
-    "announcement:create",
-    "announcement:delete",
-    "analytics:view",
-  ],
-  admin: [
-    "committee:edit",
-    "member:invite",
     "member:remove",
-    "department:create",
-    "department:edit",
     "task:create",
-    "task:assign",
-    "task:update_any",
-    "task:delete",
-    "event:create",
-    "event:edit",
-    "announcement:create",
-    "announcement:delete",
-    "analytics:view",
+    "task:manage_all",
+    "task:manage_department",
+    "applicant:manage_all",
+    "applicant:manage_department",
+    "certificate:issue",
+    "certificate:delete",
   ],
-  head: [
+  department_head: [
     "member:invite",
     "task:create",
-    "task:assign",
-    "event:create",
-    "announcement:create",
-    "analytics:view",
+    "task:manage_department",
+    "applicant:manage_department",
   ],
-  member: [
-    "task:create",
-  ],
+  member: ["task:create"],
 }
 
-/**
- * Checks if a given role possesses a specific permission.
- */
-export function hasPermission(role: UserRole | undefined, permission: AppPermission): boolean {
+export function hasPermission(
+  role: WorkspaceRole | undefined | null,
+  permission: AppPermission
+): boolean {
   if (!role) return false
-  const permissions = ROLE_PERMISSIONS[role] || []
-  return permissions.includes(permission)
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false
 }
 
-/**
- * Returns a human-friendly label for a role.
- */
-export function getRoleLabel(role: UserRole): string {
+export function canManageTask(
+  role: WorkspaceRole,
+  opts: {
+    userId: string | null
+    userDeptId: string | null
+    userDeptName: string | null
+    taskDeptId?: string | null
+    taskDeptName?: string
+    taskAssigneeId?: string | null
+    taskCreatedBy?: string | null
+  }
+): boolean {
+  if (role === "super_core") return true
+
+  if (role === "department_head") {
+    if (opts.userDeptId && opts.taskDeptId) {
+      return opts.userDeptId === opts.taskDeptId
+    }
+    if (opts.userDeptName && opts.taskDeptName) {
+      return opts.userDeptName.toLowerCase() === opts.taskDeptName.toLowerCase()
+    }
+    // If no department is bound yet in demo mode, allow department head actions
+    return !opts.userDeptId
+  }
+
+  // Regular member can update tasks assigned to or created by them
+  if (opts.userId) {
+    return opts.taskAssigneeId === opts.userId || opts.taskCreatedBy === opts.userId
+  }
+  return false
+}
+
+export function canDeleteTask(
+  role: WorkspaceRole,
+  opts: {
+    userDeptId: string | null
+    userDeptName: string | null
+    taskDeptId?: string | null
+    taskDeptName?: string
+  }
+): boolean {
+  if (role === "super_core") return true
+  if (role === "department_head") {
+    if (opts.userDeptId && opts.taskDeptId) {
+      return opts.userDeptId === opts.taskDeptId
+    }
+    if (opts.userDeptName && opts.taskDeptName) {
+      return opts.userDeptName.toLowerCase() === opts.taskDeptName.toLowerCase()
+    }
+    return !opts.userDeptId
+  }
+  return false
+}
+
+export function canManageApplicant(
+  role: WorkspaceRole,
+  opts: {
+    userDeptId: string | null
+    userDeptName: string | null
+    applicantDeptId?: string | null
+    applicantDeptName?: string
+  }
+): boolean {
+  if (role === "super_core") return true
+  if (role === "department_head") {
+    if (opts.userDeptId && opts.applicantDeptId) {
+      return opts.userDeptId === opts.applicantDeptId
+    }
+    if (opts.userDeptName && opts.applicantDeptName) {
+      return (
+        opts.userDeptName.toLowerCase() === opts.applicantDeptName.toLowerCase()
+      )
+    }
+    return !opts.userDeptId
+  }
+  return false
+}
+
+export function getRoleLabel(role: WorkspaceRole): string {
   switch (role) {
-    case "owner":
-      return "President / Owner"
-    case "admin":
-      return "Committee Admin"
-    case "head":
-      return "Department Head"
+    case "super_core":
+      return "Super Core"
+    case "department_head":
+      return "Dept Head"
     case "member":
-      return "Committee Member"
+      return "Member"
+  }
+}
+
+export function getRoleDescription(role: WorkspaceRole): string {
+  switch (role) {
+    case "super_core":
+      return "Full committee control across departments, roles, tasks, and certificates."
+    case "department_head":
+      return "Manages tasks, invites members, and screens applicants inside their department."
+    case "member":
+      return "Creates tasks, updates their own assigned work, and views workspace resources."
   }
 }
 
 /**
- * Returns a styling badge class for a role.
+ * Monochrome zinc badge styles aligned with the Figma dashboard UI.
  */
-export function getRoleBadgeClass(role: UserRole): string {
+export function getRoleBadgeClass(role: WorkspaceRole): string {
   switch (role) {
-    case "owner":
-      return "bg-lime-400/10 text-lime-400 border border-lime-400/30"
-    case "admin":
-      return "bg-cyan-400/10 text-cyan-400 border border-cyan-400/30"
-    case "head":
-      return "bg-fuchsia-400/10 text-fuchsia-400 border border-fuchsia-400/30"
+    case "super_core":
+      return "bg-white text-zinc-950 border border-white"
+    case "department_head":
+      return "bg-zinc-800 text-zinc-100 border border-zinc-600"
     case "member":
-      return "bg-neutral-800 text-neutral-300 border border-neutral-700"
+      return "bg-zinc-900 text-zinc-400 border border-zinc-800"
   }
 }

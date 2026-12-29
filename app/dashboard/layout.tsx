@@ -1,54 +1,54 @@
 "use client"
 
-import React, { Suspense } from 'react'
-import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
-import { Logo } from '../../components/Logo'
+import React, { Suspense } from "react"
+import Link from "next/link"
+import { usePathname, useSearchParams } from "next/navigation"
+import { Logo } from "../../components/Logo"
 
 function IconRailContent() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const ws = searchParams.get('ws')
-  const queryStr = ws ? `?ws=${encodeURIComponent(ws)}` : ''
+  const ws = searchParams.get("ws")
+  const queryStr = ws ? `?ws=${encodeURIComponent(ws)}` : ""
 
   const navItems = [
     {
-      id: 'overview',
-      label: 'Dashboard',
-      icon: '✦',
+      id: "overview",
+      label: "Dashboard",
+      icon: "✦",
       href: `/dashboard${queryStr}`,
-      isActive: pathname === '/dashboard',
+      isActive: pathname === "/dashboard",
     },
     {
-      id: 'tasks',
-      label: 'Tasks',
-      icon: '❖',
+      id: "tasks",
+      label: "Tasks",
+      icon: "❖",
       href: `/dashboard/tasks${queryStr}`,
-      isActive: pathname.startsWith('/dashboard/tasks'),
+      isActive: pathname.startsWith("/dashboard/tasks"),
     },
     {
-      id: 'recruitment',
-      label: 'Recruitment',
-      icon: '◈',
+      id: "recruitment",
+      label: "Recruitment",
+      icon: "◈",
       href: `/dashboard/recruitment${queryStr}`,
-      isActive: pathname.startsWith('/dashboard/recruitment'),
+      isActive: pathname.startsWith("/dashboard/recruitment"),
     },
     {
-      id: 'vault',
-      label: 'Certificates',
-      icon: '▣',
+      id: "vault",
+      label: "Certificates",
+      icon: "▣",
       href: `/dashboard/vault${queryStr}`,
-      isActive: pathname.startsWith('/dashboard/vault'),
+      isActive: pathname.startsWith("/dashboard/vault"),
     },
   ]
 
   return (
-    <aside className="w-16 border-r border-zinc-800/80 bg-zinc-950 flex flex-col justify-between items-center py-6 shrink-0 z-10">
+    <aside className="print:hidden w-16 border-r border-zinc-800/80 bg-zinc-950 flex flex-col justify-between items-center py-6 shrink-0 z-10">
       {/* Top Navigation Icons */}
       <div className="flex flex-col items-center space-y-6">
-        {/* Brand Icon */}
         <Link
           href="/workspace"
+          title="Elev8Ed Workspaces"
           className="flex items-center justify-center text-white hover:text-zinc-300 transition-colors"
         >
           <Logo className="w-10 h-10" />
@@ -65,8 +65,8 @@ function IconRailContent() {
               title={item.label}
               className={`h-10 w-10 rounded-xl flex items-center justify-center text-lg font-bold transition-all ${
                 item.isActive
-                  ? 'bg-white text-zinc-950 shadow-md scale-105'
-                  : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+                  ? "bg-white text-zinc-950 shadow-md scale-105"
+                  : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
               {item.icon}
@@ -76,7 +76,14 @@ function IconRailContent() {
       </div>
 
       {/* Bottom Utility Icons */}
-      <div className="flex flex-col items-center space-y-4">
+      <div className="flex flex-col items-center space-y-3">
+        <Link
+          href={`/profile${queryStr}`}
+          title="Account & Role"
+          className="h-9 w-9 rounded-lg border border-zinc-800 bg-zinc-900/50 flex items-center justify-center text-[10px] font-mono text-zinc-400 hover:text-white hover:border-zinc-600 transition-colors"
+        >
+          ID
+        </Link>
         <Link
           href="/workspace"
           title="Switch Workspace"
@@ -96,15 +103,22 @@ function IconRailContent() {
   )
 }
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-white font-sans">
-      <Suspense fallback={<aside className="w-16 border-r border-zinc-800 bg-zinc-950 animate-pulse" />}>
+    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-white font-sans print:h-auto print:w-auto print:overflow-visible">
+      <Suspense
+        fallback={
+          <aside className="print:hidden w-16 border-r border-zinc-800 bg-zinc-950 animate-pulse" />
+        }
+      >
         <IconRailContent />
       </Suspense>
 
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto bg-zinc-950/50 p-6 sm:p-10">
+      <main className="flex-1 overflow-y-auto bg-zinc-950/50 p-6 sm:p-10 print:overflow-visible print:p-0">
         {children}
       </main>
     </div>

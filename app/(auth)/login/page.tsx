@@ -70,33 +70,33 @@ function LoginForm() {
         </p>
       </div>
 
-      {/* One-Click Instant Demo Login Banner */}
-      <div className="rounded-xl border border-lime-400/30 bg-lime-400/10 p-4 space-y-3">
+      {/* One-Click Instant Demo Login Banner (Monochrome Figma Style) */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-mono font-bold uppercase tracking-wider text-lime-400">
+          <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200">
             Preview Mode
           </span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-lime-400/20 text-lime-300">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-zinc-400">
             No Login Needed
           </span>
         </div>
-        <p className="text-xs text-neutral-300">
-          Skip credentials and immediately inspect the full operational dashboard and committee workspace.
+        <p className="text-xs text-zinc-400">
+          Skip credentials and immediately inspect the operational dashboard and workspace launcher.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
           <button
             type="button"
             onClick={() => handleDemoLogin('/dashboard')}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-black shadow transition-transform hover:scale-[1.02] hover:bg-lime-300 cursor-pointer"
+            className="flex items-center justify-center rounded-lg bg-white px-3 py-2 text-xs font-bold text-zinc-950 shadow transition-colors hover:bg-zinc-200 cursor-pointer"
           >
-            <span>⚡ Enter Dashboard</span>
+            Enter Dashboard →
           </button>
           <button
             type="button"
-            onClick={() => handleDemoLogin('/workspace/acm-core/overview')}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs font-semibold text-white shadow transition-colors hover:bg-neutral-800 cursor-pointer"
+            onClick={() => handleDemoLogin('/workspace')}
+            className="flex items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 shadow transition-colors hover:bg-zinc-800 cursor-pointer"
           >
-            <span>🏢 Committee Workspace</span>
+            Open Workspaces
           </button>
         </div>
       </div>

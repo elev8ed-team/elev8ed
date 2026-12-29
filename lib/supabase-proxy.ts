@@ -22,7 +22,6 @@ export async function updateSession(request: NextRequest) {
     hasDemoParam ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/workspace") ||
-    pathname.startsWith("/onboarding") ||
     pathname.startsWith("/profile")
 
   // Define public authentication routes

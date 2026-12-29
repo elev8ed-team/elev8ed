@@ -127,3 +127,29 @@
     @apply font-sans;
     }
 }
+
+@media print {
+  body {
+    background: #09090b !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #cert-print-area,
+  #cert-print-area * {
+    visibility: visible;
+  }
+
+  #cert-print-area {
+    position: fixed;
+    inset: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border-radius: 12px;
+  }
+}
