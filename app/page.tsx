@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { RefreshCw, Network } from "lucide-react"
 
 const features = [
   {
@@ -22,20 +23,12 @@ const features = [
   {
     title: "Multi-Committee Sync",
     description: "Manage multiple college portfolios seamlessly without losing role context or admin permissions.",
-    icon: (
-      <svg className="h-5 w-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 15H19" />
-      </svg>
-    ),
+    icon: <RefreshCw className="h-5 w-5 text-primary" strokeWidth={2} />,
   },
   {
     title: "Structured Hierarchy",
     description: "Define departments, map internal responsibilities, and keep teams running smoothly.",
-    icon: (
-      <svg className="h-5 w-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2" />
-      </svg>
-    ),
+    icon: <Network className="h-5 w-5 text-primary" strokeWidth={2} />,
   },
 ]
 
