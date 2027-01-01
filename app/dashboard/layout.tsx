@@ -34,6 +34,20 @@ function IconRailContent() {
       isActive: pathname.startsWith("/dashboard/recruitment"),
     },
     {
+      id: "events",
+      label: "Events & Attendance",
+      icon: "◷",
+      href: `/dashboard/events${queryStr}`,
+      isActive: pathname.startsWith("/dashboard/events"),
+    },
+    {
+      id: "finances",
+      label: "Finances & Sponsors",
+      icon: "◇",
+      href: `/dashboard/finances${queryStr}`,
+      isActive: pathname.startsWith("/dashboard/finances"),
+    },
+    {
       id: "vault",
       label: "CertiSwift",
       icon: "▣",

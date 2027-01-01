@@ -17,8 +17,14 @@ export type AppPermission =
   | "task:manage_department"
   | "candidate:manage_all"
   | "candidate:manage_department"
+  | "candidate:review"
   | "certificate:issue"
   | "certificate:delete"
+  | "finance:view"
+  | "finance:manage"
+  | "event:create"
+  | "event:manage"
+  | "attendance:manage"
 
 const ROLE_PERMISSIONS: Record<WorkspaceRole, AppPermission[]> = {
   super_core: [
@@ -32,16 +38,34 @@ const ROLE_PERMISSIONS: Record<WorkspaceRole, AppPermission[]> = {
     "task:manage_department",
     "candidate:manage_all",
     "candidate:manage_department",
+    "candidate:review",
     "certificate:issue",
     "certificate:delete",
+    "finance:view",
+    "finance:manage",
+    "event:create",
+    "event:manage",
+    "attendance:manage",
   ],
   department_head: [
     "member:invite",
     "task:create",
     "task:manage_department",
     "candidate:manage_department",
+    "candidate:review",
+    "finance:view",
+    "event:create",
+    "event:manage",
+    "attendance:manage",
   ],
-  subhead: ["task:create", "task:manage_department", "candidate:manage_department"],
+  subhead: [
+    "task:create",
+    "task:manage_department",
+    "candidate:manage_department",
+    "candidate:review",
+    "event:create",
+    "attendance:manage",
+  ],
   executive: ["task:create"],
 }
 
@@ -93,11 +117,11 @@ export function getRoleLabel(role: WorkspaceRole): string {
 export function getRoleDescription(role: WorkspaceRole): string {
   switch (role) {
     case "super_core":
-      return "Full committee control across departments, roles, tasks, recruitment, and certificates."
+      return "Full committee control across departments, roles, tasks, recruitment, finances, events, and certificates."
     case "department_head":
-      return "Manages tasks, invites executives, and reviews candidates inside their department."
+      return "Manages tasks, invites executives, reviews candidates, runs department events/attendance, and views finances."
     case "subhead":
-      return "Coordinates department tasks and assists with candidate screening."
+      return "Coordinates department tasks, reviews candidates, creates events, and records attendance."
     case "executive":
       return "Creates tasks, updates assigned work, and views workspace resources."
   }

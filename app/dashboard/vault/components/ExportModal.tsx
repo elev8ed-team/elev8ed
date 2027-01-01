@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { supabase } from '../../../../lib/supabase'
+import { uploadCertificatePdfToStorage } from '../../../../lib/workspace-data'
 import {
   CanvasElement,
   CertificateMetadata,
@@ -141,13 +142,31 @@ export function ExportModal({
         })
 
         try {
-          const dbRecords = verificationRecords.map((rec) => ({
+          setProgress({
+            status: 'saving',
+            current: selectedRows.length,
+            total: selectedRows.length,
+            currentLabel: 'Uploading PDFs & hashes...',
+            message: 'Syncing certificates to Supabase Storage & database...',
+          })
+
+          const storageUrls = await Promise.all(
+            generatedFiles.map((file, idx) =>
+              uploadCertificatePdfToStorage(
+                workspaceId,
+                verificationRecords[idx].code,
+                file.blob
+              )
+            )
+          )
+
+          const dbRecords = verificationRecords.map((rec, idx) => ({
             workspace_id: workspaceId,
             recipient_name: rec.recipientName,
             recipient_email: rec.recipientEmail || 'noreply@elev8ed.app',
             event_title: rec.competitionName,
             verification_hash: rec.code,
-            pdf_storage_url: buildVerificationUrl(rec),
+            pdf_storage_url: storageUrls[idx] || buildVerificationUrl(rec),
             issued_at: rec.issuedAt,
           }))
 

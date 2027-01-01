@@ -20,6 +20,10 @@ export type CandidateStage =
   | "selected"
   | "rejected"
 
+export type FinanceDealStatus = "prospect" | "negotiating" | "confirmed" | "received"
+export type EventStatus = "upcoming" | "ongoing" | "completed" | "cancelled"
+export type AttendanceStatus = "present" | "absent" | "excused"
+
 export interface Workspace {
   id: string
   name: string
@@ -76,6 +80,68 @@ export interface CandidateRecord {
   stage: CandidateStage
   createdAt?: string
   appliedDate: string
+}
+
+export interface CandidateReviewRecord {
+  id: string
+  candidateId: string
+  reviewerId: string | null
+  reviewerName: string
+  scoreTechnical: number
+  scoreCommunication: number
+  scoreCultural: number
+  comments: string
+  createdAt: string
+}
+
+export interface WorkspaceInvitationRecord {
+  id: string
+  workspaceId: string
+  departmentId?: string | null
+  departmentName: string
+  email: string
+  role: WorkspaceRole
+  token: string
+  expiresAt: string
+  acceptedAt?: string | null
+  createdAt: string
+}
+
+export interface FinanceRecord {
+  id: string
+  workspaceId: string
+  tenureId?: string | null
+  companyName: string
+  amountSecured: number
+  dealStatus: FinanceDealStatus
+  contactPerson: string
+  contactEmail: string
+  deliverablesPromised: string
+  notes: string
+  createdAt: string
+}
+
+export interface EventRecord {
+  id: string
+  workspaceId: string
+  tenureId?: string | null
+  departmentId?: string | null
+  departmentName: string
+  title: string
+  description: string
+  venue: string
+  startTime: string
+  endTime?: string | null
+  status: EventStatus
+  createdAt: string
+}
+
+export interface AttendanceRecord {
+  id: string
+  eventId: string
+  memberId: string
+  status: AttendanceStatus
+  markedAt: string
 }
 
 export interface CertificateRecord {

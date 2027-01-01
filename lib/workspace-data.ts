@@ -5,13 +5,21 @@
 
 import { supabase } from "./supabase"
 import type {
+  AttendanceRecord,
+  AttendanceStatus,
   CandidateRecord,
+  CandidateReviewRecord,
   CandidateStage,
   CertificateRecord,
   Department,
+  EventRecord,
+  EventStatus,
+  FinanceDealStatus,
+  FinanceRecord,
   MemberStatus,
   TaskPriority,
   TaskStatus,
+  WorkspaceInvitationRecord,
   WorkspaceMember,
   WorkspaceRole,
   WorkspaceSessionContext,
@@ -685,4 +693,540 @@ export async function deleteWorkspaceCertificate(
   }
   const { error } = await supabase.from("certificates").delete().eq("id", certId)
   return { error: error?.message ?? null }
+}
+
+// ==============================================================================
+// INVITATIONS LIST & CANDIDATE REVIEWS
+// ==============================================================================
+
+export async function fetchWorkspaceInvitations(
+  workspaceId: string,
+  departments: Department[],
+  isLive: boolean
+): Promise<{ invitations: WorkspaceInvitationRecord[]; warning: string | null }> {
+  if (!isLive || !isValidUuid(workspaceId)) {
+    return { invitations: [], warning: null }
+  }
+
+  const { data, error } = await supabase
+    .from("workspace_invitations")
+    .select(
+      "id, workspace_id, department_id, email, role, token, expires_at, accepted_at, created_at"
+    )
+    .eq("workspace_id", workspaceId)
+    .is("accepted_at", null)
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    return {
+      invitations: [],
+      warning: isMissingTableOrPolicyError(error)
+        ? "Invitations table is not configured yet in Supabase."
+        : null,
+    }
+  }
+
+  return {
+    invitations: (data || []).map((row) => ({
+      id: row.id as string,
+      workspaceId: row.workspace_id as string,
+      departmentId: (row.department_id as string | null) ?? null,
+      departmentName: row.department_id
+        ? departments.find((d) => d.id === row.department_id)?.name || "General"
+        : "Super Core",
+      email: row.email as string,
+      role: (row.role as WorkspaceRole) || "executive",
+      token: row.token as string,
+      expiresAt: formatDateShort(row.expires_at as string),
+      acceptedAt: (row.accepted_at as string | null) ?? null,
+      createdAt: formatDateShort(row.created_at as string),
+    })),
+    warning: null,
+  }
+}
+
+export async function fetchCandidateReviews(
+  candidateId: string,
+  members: WorkspaceMember[],
+  isLive: boolean
+): Promise<{ reviews: CandidateReviewRecord[]; error: string | null }> {
+  if (!isLive || !isValidUuid(candidateId)) {
+    return { reviews: [], error: null }
+  }
+
+  const { data, error } = await supabase
+    .from("candidate_reviews")
+    .select(
+      "id, candidate_id, reviewer_id, score_technical, score_communication, score_cultural, comments, created_at"
+    )
+    .eq("candidate_id", candidateId)
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    return {
+      reviews: [],
+      error: isMissingTableOrPolicyError(error)
+        ? "Candidate reviews table/policies not configured yet."
+        : error.message,
+    }
+  }
+
+  return {
+    reviews: (data || []).map((row) => ({
+      id: row.id as string,
+      candidateId: row.candidate_id as string,
+      reviewerId: (row.reviewer_id as string | null) ?? null,
+      reviewerName:
+        members.find((m) => m.id === row.reviewer_id)?.fullName || "Reviewer",
+      scoreTechnical: Number(row.score_technical ?? 0),
+      scoreCommunication: Number(row.score_communication ?? 0),
+      scoreCultural: Number(row.score_cultural ?? 0),
+      comments: (row.comments as string) || "",
+      createdAt: formatDateShort(row.created_at as string),
+    })),
+    error: null,
+  }
+}
+
+export async function createCandidateReview(
+  input: {
+    candidateId: string
+    reviewerId: string | null
+    reviewerName: string
+    scoreTechnical: number
+    scoreCommunication: number
+    scoreCultural: number
+    comments: string
+  },
+  isLive: boolean
+): Promise<{ review: CandidateReviewRecord | null; error: string | null }> {
+  if (!isLive || !isValidUuid(input.candidateId)) {
+    return { review: null, error: "Workspace is not connected to Supabase." }
+  }
+
+  const { data, error } = await supabase
+    .from("candidate_reviews")
+    .insert([
+      {
+        candidate_id: input.candidateId,
+        reviewer_id:
+          input.reviewerId && isValidUuid(input.reviewerId)
+            ? input.reviewerId
+            : null,
+        score_technical: input.scoreTechnical,
+        score_communication: input.scoreCommunication,
+        score_cultural: input.scoreCultural,
+        comments: input.comments.trim() || null,
+      },
+    ])
+    .select(
+      "id, candidate_id, reviewer_id, score_technical, score_communication, score_cultural, comments, created_at"
+    )
+    .single()
+
+  if (error || !data) {
+    return { review: null, error: error?.message || "Failed to save review." }
+  }
+
+  return {
+    review: {
+      id: data.id as string,
+      candidateId: data.candidate_id as string,
+      reviewerId: (data.reviewer_id as string | null) ?? null,
+      reviewerName: input.reviewerName,
+      scoreTechnical: Number(data.score_technical ?? 0),
+      scoreCommunication: Number(data.score_communication ?? 0),
+      scoreCultural: Number(data.score_cultural ?? 0),
+      comments: (data.comments as string) || "",
+      createdAt: formatDateShort(data.created_at as string),
+    },
+    error: null,
+  }
+}
+
+// ==============================================================================
+// FINANCES & SPONSORSHIPS (`finances_and_sponsorships`)
+// ==============================================================================
+
+export async function fetchWorkspaceFinances(
+  workspaceId: string,
+  isLive: boolean
+): Promise<{ finances: FinanceRecord[]; live: boolean; warning: string | null }> {
+  if (!isLive || !isValidUuid(workspaceId)) {
+    return { finances: [], live: false, warning: null }
+  }
+
+  const { data, error } = await supabase
+    .from("finances_and_sponsorships")
+    .select(
+      "id, workspace_id, tenure_id, company_name, amount_secured, deal_status, contact_person, contact_email, deliverables_promised, notes, created_at"
+    )
+    .eq("workspace_id", workspaceId)
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    return {
+      finances: [],
+      live: false,
+      warning: isMissingTableOrPolicyError(error)
+        ? "Finances table is not configured yet in Supabase. Run supabase/schema.sql."
+        : `Could not load finances: ${error.message}`,
+    }
+  }
+
+  return {
+    finances: (data || []).map((row) => ({
+      id: row.id as string,
+      workspaceId: row.workspace_id as string,
+      tenureId: (row.tenure_id as string | null) ?? null,
+      companyName: row.company_name as string,
+      amountSecured: Number(row.amount_secured ?? 0),
+      dealStatus: (row.deal_status as FinanceDealStatus) || "prospect",
+      contactPerson: (row.contact_person as string) || "",
+      contactEmail: (row.contact_email as string) || "",
+      deliverablesPromised: (row.deliverables_promised as string) || "",
+      notes: (row.notes as string) || "",
+      createdAt: formatDateShort(row.created_at as string),
+    })),
+    live: true,
+    warning: null,
+  }
+}
+
+export async function createWorkspaceFinance(
+  input: {
+    workspaceId: string
+    tenureId: string | null
+    companyName: string
+    amountSecured: number
+    dealStatus: FinanceDealStatus
+    contactPerson: string
+    contactEmail: string
+    deliverablesPromised: string
+    notes: string
+    updatedByMemberId: string | null
+  },
+  isLive: boolean
+): Promise<{ record: FinanceRecord | null; error: string | null }> {
+  if (!isLive || !isValidUuid(input.workspaceId)) {
+    return { record: null, error: "Workspace is not connected to Supabase." }
+  }
+
+  const { data, error } = await supabase
+    .from("finances_and_sponsorships")
+    .insert([
+      {
+        workspace_id: input.workspaceId,
+        tenure_id:
+          input.tenureId && isValidUuid(input.tenureId) ? input.tenureId : null,
+        company_name: input.companyName.trim(),
+        amount_secured: input.amountSecured,
+        deal_status: input.dealStatus,
+        contact_person: input.contactPerson.trim() || null,
+        contact_email: input.contactEmail.trim() || null,
+        deliverables_promised: input.deliverablesPromised.trim() || null,
+        notes: input.notes.trim() || null,
+        updated_by:
+          input.updatedByMemberId && isValidUuid(input.updatedByMemberId)
+            ? input.updatedByMemberId
+            : null,
+      },
+    ])
+    .select(
+      "id, workspace_id, tenure_id, company_name, amount_secured, deal_status, contact_person, contact_email, deliverables_promised, notes, created_at"
+    )
+    .single()
+
+  if (error || !data) {
+    return { record: null, error: error?.message || "Failed to save sponsor record." }
+  }
+
+  return {
+    record: {
+      id: data.id as string,
+      workspaceId: data.workspace_id as string,
+      tenureId: (data.tenure_id as string | null) ?? null,
+      companyName: data.company_name as string,
+      amountSecured: Number(data.amount_secured ?? 0),
+      dealStatus: (data.deal_status as FinanceDealStatus) || "prospect",
+      contactPerson: (data.contact_person as string) || "",
+      contactEmail: (data.contact_email as string) || "",
+      deliverablesPromised: (data.deliverables_promised as string) || "",
+      notes: (data.notes as string) || "",
+      createdAt: formatDateShort(data.created_at as string),
+    },
+    error: null,
+  }
+}
+
+export async function updateWorkspaceFinanceStatus(
+  id: string,
+  dealStatus: FinanceDealStatus,
+  isLive: boolean
+): Promise<{ error: string | null }> {
+  if (!isLive || !isValidUuid(id)) {
+    return { error: "Workspace is not connected to Supabase." }
+  }
+  const { error } = await supabase
+    .from("finances_and_sponsorships")
+    .update({ deal_status: dealStatus })
+    .eq("id", id)
+  return { error: error?.message ?? null }
+}
+
+export async function deleteWorkspaceFinance(
+  id: string,
+  isLive: boolean
+): Promise<{ error: string | null }> {
+  if (!isLive || !isValidUuid(id)) {
+    return { error: "Workspace is not connected to Supabase." }
+  }
+  const { error } = await supabase
+    .from("finances_and_sponsorships")
+    .delete()
+    .eq("id", id)
+  return { error: error?.message ?? null }
+}
+
+// ==============================================================================
+// EVENTS & ATTENDANCE (`events`, `event_attendance`)
+// ==============================================================================
+
+export async function fetchWorkspaceEvents(
+  workspaceId: string,
+  departments: Department[],
+  isLive: boolean
+): Promise<{ events: EventRecord[]; live: boolean; warning: string | null }> {
+  if (!isLive || !isValidUuid(workspaceId)) {
+    return { events: [], live: false, warning: null }
+  }
+
+  const { data, error } = await supabase
+    .from("events")
+    .select(
+      "id, workspace_id, tenure_id, department_id, title, description, venue, start_time, end_time, status, created_at"
+    )
+    .eq("workspace_id", workspaceId)
+    .order("start_time", { ascending: true })
+
+  if (error) {
+    return {
+      events: [],
+      live: false,
+      warning: isMissingTableOrPolicyError(error)
+        ? "Events table is not created yet. Run supabase/schema.sql in Supabase SQL Editor."
+        : `Could not load events: ${error.message}`,
+    }
+  }
+
+  return {
+    events: (data || []).map((row) => ({
+      id: row.id as string,
+      workspaceId: row.workspace_id as string,
+      tenureId: (row.tenure_id as string | null) ?? null,
+      departmentId: (row.department_id as string | null) ?? null,
+      departmentName: row.department_id
+        ? departments.find((d) => d.id === row.department_id)?.name || "All Teams"
+        : "All Teams",
+      title: row.title as string,
+      description: (row.description as string) || "",
+      venue: (row.venue as string) || "TBA",
+      startTime: row.start_time as string,
+      endTime: (row.end_time as string | null) ?? null,
+      status: (row.status as EventStatus) || "upcoming",
+      createdAt: formatDateShort(row.created_at as string),
+    })),
+    live: true,
+    warning: null,
+  }
+}
+
+export async function createWorkspaceEvent(
+  input: {
+    workspaceId: string
+    tenureId: string | null
+    departmentId: string | null
+    departmentName: string
+    title: string
+    description: string
+    venue: string
+    startTime: string
+    createdByMemberId: string | null
+  },
+  isLive: boolean
+): Promise<{ event: EventRecord | null; error: string | null }> {
+  if (!isLive || !isValidUuid(input.workspaceId)) {
+    return { event: null, error: "Workspace is not connected to Supabase." }
+  }
+
+  const { data, error } = await supabase
+    .from("events")
+    .insert([
+      {
+        workspace_id: input.workspaceId,
+        tenure_id:
+          input.tenureId && isValidUuid(input.tenureId) ? input.tenureId : null,
+        department_id:
+          input.departmentId && isValidUuid(input.departmentId)
+            ? input.departmentId
+            : null,
+        title: input.title.trim(),
+        description: input.description.trim() || null,
+        venue: input.venue.trim() || "TBA",
+        start_time: input.startTime,
+        status: "upcoming",
+        created_by:
+          input.createdByMemberId && isValidUuid(input.createdByMemberId)
+            ? input.createdByMemberId
+            : null,
+      },
+    ])
+    .select(
+      "id, workspace_id, tenure_id, department_id, title, description, venue, start_time, end_time, status, created_at"
+    )
+    .single()
+
+  if (error || !data) {
+    return { event: null, error: error?.message || "Failed to create event." }
+  }
+
+  return {
+    event: {
+      id: data.id as string,
+      workspaceId: data.workspace_id as string,
+      tenureId: (data.tenure_id as string | null) ?? null,
+      departmentId: (data.department_id as string | null) ?? null,
+      departmentName: input.departmentName || "All Teams",
+      title: data.title as string,
+      description: (data.description as string) || "",
+      venue: (data.venue as string) || "TBA",
+      startTime: data.start_time as string,
+      endTime: (data.end_time as string | null) ?? null,
+      status: (data.status as EventStatus) || "upcoming",
+      createdAt: formatDateShort(data.created_at as string),
+    },
+    error: null,
+  }
+}
+
+export async function updateWorkspaceEventStatus(
+  eventId: string,
+  status: EventStatus,
+  isLive: boolean
+): Promise<{ error: string | null }> {
+  if (!isLive || !isValidUuid(eventId)) {
+    return { error: "Workspace is not connected to Supabase." }
+  }
+  const { error } = await supabase
+    .from("events")
+    .update({ status })
+    .eq("id", eventId)
+  return { error: error?.message ?? null }
+}
+
+export async function deleteWorkspaceEvent(
+  eventId: string,
+  isLive: boolean
+): Promise<{ error: string | null }> {
+  if (!isLive || !isValidUuid(eventId)) {
+    return { error: "Workspace is not connected to Supabase." }
+  }
+  const { error } = await supabase.from("events").delete().eq("id", eventId)
+  return { error: error?.message ?? null }
+}
+
+export async function fetchEventAttendance(
+  eventId: string,
+  isLive: boolean
+): Promise<{ records: AttendanceRecord[]; error: string | null }> {
+  if (!isLive || !isValidUuid(eventId)) {
+    return { records: [], error: null }
+  }
+
+  const { data, error } = await supabase
+    .from("event_attendance")
+    .select("id, event_id, member_id, status, marked_at")
+    .eq("event_id", eventId)
+
+  if (error) {
+    return {
+      records: [],
+      error: isMissingTableOrPolicyError(error)
+        ? "Attendance table is not created yet. Run supabase/schema.sql."
+        : error.message,
+    }
+  }
+
+  return {
+    records: (data || []).map((row) => ({
+      id: row.id as string,
+      eventId: row.event_id as string,
+      memberId: row.member_id as string,
+      status: (row.status as AttendanceStatus) || "present",
+      markedAt: row.marked_at as string,
+    })),
+    error: null,
+  }
+}
+
+export async function upsertEventAttendance(
+  input: {
+    eventId: string
+    memberId: string
+    status: AttendanceStatus
+    markedByMemberId: string | null
+  },
+  isLive: boolean
+): Promise<{ error: string | null }> {
+  if (!isLive || !isValidUuid(input.eventId) || !isValidUuid(input.memberId)) {
+    return { error: "Workspace is not connected to Supabase." }
+  }
+
+  const { error } = await supabase.from("event_attendance").upsert(
+    [
+      {
+        event_id: input.eventId,
+        member_id: input.memberId,
+        status: input.status,
+        marked_by:
+          input.markedByMemberId && isValidUuid(input.markedByMemberId)
+            ? input.markedByMemberId
+            : null,
+        marked_at: new Date().toISOString(),
+      },
+    ],
+    { onConflict: "event_id,member_id" }
+  )
+
+  return { error: error?.message ?? null }
+}
+
+// ==============================================================================
+// CERTISWIFT SUPABASE STORAGE UPLOAD HELPER
+// Attempts to upload PDF blob to public `certificates` bucket; returns null if
+// bucket is not configured so exports still succeed cleanly.
+// ==============================================================================
+
+export async function uploadCertificatePdfToStorage(
+  workspaceId: string,
+  code: string,
+  pdfBlob: Blob
+): Promise<string | null> {
+  try {
+    if (!isValidUuid(workspaceId)) return null
+    const path = `${workspaceId}/${code}.pdf`
+    const { error } = await supabase.storage
+      .from("certificates")
+      .upload(path, pdfBlob, {
+        contentType: "application/pdf",
+        upsert: true,
+      })
+
+    if (error) return null
+
+    const { data } = supabase.storage.from("certificates").getPublicUrl(path)
+    return data?.publicUrl ?? null
+  } catch {
+    return null
+  }
 }

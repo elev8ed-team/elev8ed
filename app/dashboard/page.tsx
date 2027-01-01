@@ -5,6 +5,10 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
   DEPARTMENT_PALETTES,
+  fetchWorkspaceCandidates,
+  fetchWorkspaceEvents,
+  fetchWorkspaceFinances,
+  fetchWorkspaceMembers,
   fetchWorkspaceTasks,
   loadWorkspaceContext,
 } from "../../lib/workspace-data"
@@ -17,6 +21,10 @@ function FigmaDashboardContent() {
 
   const [ctx, setCtx] = useState<WorkspaceSessionContext | null>(null)
   const [tasks, setTasks] = useState<WorkspaceTask[]>([])
+  const [memberCount, setMemberCount] = useState(0)
+  const [candidateCount, setCandidateCount] = useState(0)
+  const [upcomingEventCount, setUpcomingEventCount] = useState(0)
+  const [fundingConfirmed, setFundingConfirmed] = useState(0)
   const [warning, setWarning] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -25,14 +33,59 @@ function FigmaDashboardContent() {
     async function load() {
       setLoading(true)
       const sessionCtx = await loadWorkspaceContext(slug)
-      const tasksResult = await fetchWorkspaceTasks(
-        sessionCtx.workspace.id,
-        sessionCtx.departments,
-        sessionCtx.dataSource === "supabase"
-      )
+      const isLive = sessionCtx.dataSource === "supabase"
+      const canSeeFinance = hasPermission(sessionCtx.currentRole, "finance:view")
+
+      const [tasksResult, membersRes, candidatesRes, eventsRes, financesRes] =
+        await Promise.all([
+          fetchWorkspaceTasks(
+            sessionCtx.workspace.id,
+            sessionCtx.departments,
+            isLive
+          ),
+          fetchWorkspaceMembers(
+            sessionCtx.workspace.id,
+            sessionCtx.departments,
+            isLive
+          ),
+          fetchWorkspaceCandidates(
+            sessionCtx.workspace.id,
+            sessionCtx.departments,
+            isLive
+          ),
+          fetchWorkspaceEvents(
+            sessionCtx.workspace.id,
+            sessionCtx.departments,
+            isLive
+          ),
+          canSeeFinance
+            ? fetchWorkspaceFinances(sessionCtx.workspace.id, isLive)
+            : Promise.resolve({ finances: [], live: false, warning: null }),
+        ])
+
       if (!active) return
       setCtx(sessionCtx)
       setTasks(tasksResult.tasks)
+      setMemberCount(
+        membersRes.members.filter((m) => m.status === "active").length
+      )
+      setCandidateCount(
+        candidatesRes.candidates.filter(
+          (c) => c.stage !== "selected" && c.stage !== "rejected"
+        ).length
+      )
+      setUpcomingEventCount(
+        eventsRes.events.filter(
+          (e) => e.status === "upcoming" || e.status === "ongoing"
+        ).length
+      )
+      setFundingConfirmed(
+        financesRes.finances
+          .filter(
+            (f) => f.dealStatus === "confirmed" || f.dealStatus === "received"
+          )
+          .reduce((sum, f) => sum + f.amountSecured, 0)
+      )
       setWarning(sessionCtx.tableWarning || tasksResult.warning)
       setLoading(false)
     }
@@ -131,6 +184,72 @@ function FigmaDashboardContent() {
           {warning}
         </div>
       )}
+
+      {/* Live Analytics KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          href={`/dashboard/recruitment${wsQuery}`}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 hover:border-zinc-700 transition-colors"
+        >
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            Active Members
+          </span>
+          <p className="text-2xl font-black font-mono text-white mt-1">
+            {memberCount}
+          </p>
+        </Link>
+        <Link
+          href={`/dashboard/recruitment${wsQuery}`}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 hover:border-zinc-700 transition-colors"
+        >
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            Open Candidates
+          </span>
+          <p className="text-2xl font-black font-mono text-white mt-1">
+            {candidateCount}
+          </p>
+        </Link>
+        <Link
+          href={`/dashboard/events${wsQuery}`}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 hover:border-zinc-700 transition-colors"
+        >
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            Upcoming Events
+          </span>
+          <p className="text-2xl font-black font-mono text-white mt-1">
+            {upcomingEventCount}
+          </p>
+        </Link>
+        {hasPermission(ctx.currentRole, "finance:view") ? (
+          <Link
+            href={`/dashboard/finances${wsQuery}`}
+            className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 hover:border-zinc-700 transition-colors"
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Confirmed Funding
+            </span>
+            <p className="text-2xl font-black font-mono text-white mt-1">
+              {new Intl.NumberFormat("en-IN", {
+                style: "currency",
+                currency: "INR",
+                maximumFractionDigits: 0,
+              }).format(fundingConfirmed)}
+            </p>
+          </Link>
+        ) : (
+          <Link
+            href={`/dashboard/tasks${wsQuery}`}
+            className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 hover:border-zinc-700 transition-colors"
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Task Completion
+            </span>
+            <p className="text-2xl font-black font-mono text-white mt-1">
+              {completionPct}%
+            </p>
+          </Link>
+        )}
+      </div>
 
       {/* TOP ROW: Figma Mockup 2-Column Grid (Action List + Wave Chart) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
