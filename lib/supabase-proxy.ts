@@ -23,8 +23,13 @@ export async function updateSession(request: NextRequest) {
 
   const isAuthCallback = pathname.startsWith("/auth")
   const isPublicVerifyRoute = pathname.startsWith("/verify")
+  const isDemoRoute = pathname.startsWith("/demo")
   const isPublicRoute =
-    pathname === "/" || isAuthRoute || isAuthCallback || isPublicVerifyRoute
+    pathname === "/" ||
+    isAuthRoute ||
+    isAuthCallback ||
+    isPublicVerifyRoute ||
+    isDemoRoute
 
   // Validate Supabase user session
   let user = null

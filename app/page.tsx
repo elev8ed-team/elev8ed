@@ -69,6 +69,13 @@ export default function HomePage() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/demo"
+              className="inline-flex items-center justify-center rounded-lg border border-border px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-all hover:text-foreground hover:border-foreground/30"
+            >
+              Live Demo
+            </Link>
+
+            <Link
               href="/login"
               className="inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-all hover:text-foreground"
             >
@@ -112,10 +119,10 @@ export default function HomePage() {
               </Link>
 
               <Link
-                href="/login"
+                href="/demo"
                 className="inline-flex h-10 items-center justify-center rounded-lg border border-input bg-background px-5 text-xs font-semibold text-foreground shadow-sm transition-all hover:bg-accent hover:text-accent-foreground"
               >
-                Sign in
+                View Live Demo
               </Link>
             </div>
 
