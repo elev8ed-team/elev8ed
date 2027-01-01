@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState } from 'react'
-import { X, Trash2, Users } from 'lucide-react'
+import { X, Trash2, Users, Calendar } from 'lucide-react'
 import { supabase } from '../../../../lib/supabase'
 import { CustomDropdown, DropdownOption } from './CustomDropdown'
 import { MemberOrgPicker, Member, Department } from './MemberOrgPicker'
@@ -123,7 +123,7 @@ export function TaskModal({
       let parsedDeadline: string | null = null
       if (deadline) {
         try {
-          const d = new Date(deadline)
+          const d = new Date(`${deadline}T12:00:00`)
           if (!isNaN(d.getTime())) {
             parsedDeadline = d.toISOString()
           }
@@ -358,31 +358,52 @@ export function TaskModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             {/* Due Date */}
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                Due Date
-              </label>
-              <div 
-                onClick={() => {
-                  try {
-                    dateInputRef.current?.showPicker?.()
-                  } catch {
-                    dateInputRef.current?.focus()
-                  }
-                }}
-                className="relative cursor-pointer"
-              >
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="task-due-date"
+                  className="block text-[11px] font-mono uppercase tracking-wider text-zinc-400"
+                >
+                  Due Date
+                </label>
+                {deadline && (
+                  <button
+                    type="button"
+                    onClick={() => setDeadline('')}
+                    className="text-[10px] font-mono text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="relative flex items-center">
                 <input
+                  id="task-due-date"
                   ref={dateInputRef}
                   type="date"
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
-                  onClick={(e) => {
-                    try {
-                      e.currentTarget.showPicker?.()
-                    } catch {}
-                  }}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2 text-xs font-mono text-zinc-200 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-600 [color-scheme:dark] transition-all cursor-pointer"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 pl-3.5 pr-9 py-2 text-xs font-mono text-zinc-200 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-600 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden transition-all"
                 />
+                <button
+                  type="button"
+                  aria-label="Open date picker"
+                  onClick={() => {
+                    const input = dateInputRef.current
+                    if (!input) return
+                    try {
+                      if (typeof input.showPicker === 'function') {
+                        input.showPicker()
+                      } else {
+                        input.focus()
+                      }
+                    } catch {
+                      input.focus()
+                    }
+                  }}
+                  className="absolute right-2.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Calendar className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
 
