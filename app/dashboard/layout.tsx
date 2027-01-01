@@ -91,13 +91,15 @@ function IconRailContent() {
         >
           WS
         </Link>
-        <Link
-          href="/auth/signout"
-          title="Sign Out"
-          className="h-9 w-9 rounded-lg border border-red-900/30 bg-red-950/20 flex items-center justify-center text-xs font-bold text-red-400 hover:bg-red-900/40 hover:text-red-300 transition-colors"
-        >
-          ✕
-        </Link>
+        <form action="/auth/signout" method="POST">
+          <button
+            type="submit"
+            title="Sign Out"
+            className="h-9 w-9 rounded-lg border border-red-900/30 bg-red-950/20 flex items-center justify-center text-xs font-bold text-red-400 hover:bg-red-900/40 hover:text-red-300 transition-colors cursor-pointer"
+          >
+            ✕
+          </button>
+        </form>
       </div>
     </aside>
   )

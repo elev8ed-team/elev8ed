@@ -9,7 +9,8 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
   // Clear any legacy demo cookie if still present in a user's browser
-  if (request.cookies.has("elev8ed_demo_mode")) {
+  const shouldDeleteDemoCookie = request.cookies.has("elev8ed_demo_mode")
+  if (shouldDeleteDemoCookie) {
     supabaseResponse.cookies.delete("elev8ed_demo_mode")
   }
 
@@ -82,6 +83,10 @@ export async function updateSession(request: NextRequest) {
     url.pathname = "/workspace"
     url.search = ""
     return NextResponse.redirect(url)
+  }
+
+  if (shouldDeleteDemoCookie) {
+    supabaseResponse.cookies.delete("elev8ed_demo_mode")
   }
 
   return supabaseResponse
